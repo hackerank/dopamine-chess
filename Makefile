@@ -1,0 +1,41 @@
+# Dopamine Chess developer commands. Works with the GNU Make 3.81 that ships with macOS.
+
+# Load local settings from .env (git-ignored) if it exists, and export them to commands.
+-include .env
+export
+
+PG_IMAGE     := postgres:17
+PG_CONTAINER := dopamine-chess-db
+PG_VOLUME    := dopamine-chess-db-data
+PG_PORT      := 5434
+
+.PHONY: db-up db-down run test
+
+## db-up: start local Postgres in Docker on 127.0.0.1:$(PG_PORT) and wait until it accepts connections
+db-up:
+	@test -n "$(POSTGRES_USER)" -a -n "$(POSTGRES_DB)" -a -n "$$POSTGRES_PASSWORD" || \
+		{ echo "POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB must be set: cp .env.example .env"; exit 1; }
+	@# Reuse the container if it exists; otherwise create it. The password is passed
+	@# by name (-e POSTGRES_PASSWORD), so it never appears on the command line.
+	@docker start $(PG_CONTAINER) >/dev/null 2>&1 || \
+		docker run -d --name $(PG_CONTAINER) \
+			-p 127.0.0.1:$(PG_PORT):5432 \
+			-e POSTGRES_USER -e POSTGRES_PASSWORD -e POSTGRES_DB \
+			-v $(PG_VOLUME):/var/lib/postgresql/data \
+			$(PG_IMAGE) >/dev/null
+	@echo "waiting for $(PG_CONTAINER)..."
+	@until docker exec $(PG_CONTAINER) pg_isready -q -U "$(POSTGRES_USER)" -d "$(POSTGRES_DB)"; do sleep 1; done
+	@echo "$(PG_CONTAINER) is ready on 127.0.0.1:$(PG_PORT)"
+
+## db-down: remove the Postgres container (the data volume is kept)
+db-down:
+	@docker rm -f $(PG_CONTAINER) >/dev/null 2>&1 || true
+	@echo "$(PG_CONTAINER) removed (volume $(PG_VOLUME) kept)"
+
+## run: run the server with settings from .env
+run:
+	cd server && go run ./cmd/server
+
+## test: vet and test the Go server
+test:
+	cd server && go vet ./... && go test ./...
