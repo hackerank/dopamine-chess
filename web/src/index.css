@@ -1,0 +1,44 @@
+/* Theme: every colour and size the app uses lives here as a CSS variable. */
+:root {
+  /* Wood board */
+  --sq-light: #efd7ae; /* maple */
+  --sq-dark: #a8744a; /* walnut */
+  --frame: #5b3a22; /* darker walnut */
+  --frame-edge: #3a2414;
+  --board-size: min(92vw, 80vh, 640px);
+  --frame-width: clamp(6px, 1.8vmin, 14px);
+
+  /* Wood grain, drawn with gradients only: fine streaks at slightly different
+     angles overlap like growth lines in timber. */
+  --grain:
+    repeating-linear-gradient(91deg, rgb(0 0 0 / 0.035) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(88deg, rgb(255 255 255 / 0.05) 0 2px, transparent 2px 13px),
+    repeating-linear-gradient(93deg, rgb(0 0 0 / 0.03) 0 3px, transparent 3px 29px);
+
+  /* Page */
+  --page-bg: #1e1915;
+  --text: #f3ebdd;
+  --text-muted: #b5a690;
+  --button-bg: #3a2b20;
+  --button-bg-hover: #4a3727;
+  --button-border: #6b4b32;
+  --focus-ring: #f0b35a;
+
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  color: var(--text);
+  background-color: var(--page-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}

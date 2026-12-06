@@ -1,0 +1,88 @@
+.board-frame {
+  padding: var(--frame-width);
+  border-radius: 6px;
+  background-color: var(--frame);
+  background-image:
+    var(--grain),
+    linear-gradient(135deg, rgb(255 255 255 / 0.06), rgb(0 0 0 / 0.18));
+  box-shadow:
+    inset 0 0 0 1px var(--frame-edge),
+    0 12px 32px rgb(0 0 0 / 0.45);
+}
+
+.board {
+  /* position + isolation give the grain overlay and pieces a shared stacking order */
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  width: var(--board-size);
+  height: var(--board-size);
+  box-shadow: 0 0 0 1px var(--frame-edge);
+  user-select: none;
+}
+
+/* One grain layer across the whole board, so the streaks run continuously
+   over the squares. It sits above the square colours but below the pieces. */
+.board::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-image: var(--grain);
+  pointer-events: none;
+}
+
+/* Rows exist for accessibility (role="row"); the grid lays out the squares. */
+.board-row {
+  display: contents;
+}
+
+.square {
+  position: relative;
+}
+
+.square-light {
+  background-color: var(--sq-light);
+}
+
+.square-dark {
+  background-color: var(--sq-dark);
+}
+
+.piece {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  -webkit-user-drag: none;
+}
+
+/* Coordinates sit inside the edge squares, in the opposite square colour. */
+.coord {
+  position: absolute;
+  z-index: 2;
+  font-size: max(10px, calc(var(--board-size) / 40));
+  font-weight: 600;
+  line-height: 1;
+}
+
+.square-light .coord {
+  color: var(--sq-dark);
+}
+
+.square-dark .coord {
+  color: var(--sq-light);
+}
+
+.coord-rank {
+  top: 4%;
+  left: 5%;
+}
+
+.coord-file {
+  right: 5%;
+  bottom: 4%;
+}
