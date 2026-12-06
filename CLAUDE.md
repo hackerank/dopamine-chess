@@ -1,0 +1,51 @@
+# Dopamine Chess
+
+A lightweight chess.com-style web app, built day by day. One Go service on Railway serves
+the JSON API, (later) the WebSocket, and the built React app from a single origin, with
+Railway Postgres behind it.
+
+## Stack and why
+- Go (stdlib `net/http`, `log/slog`) + `github.com/jackc/pgx/v5`: small, explainable, one static binary.
+- React + TypeScript via the official Vite template: typed UI, fast dev server, no extra libraries.
+- Postgres 17 (Docker locally, Railway in production): one database we trust as the source of truth.
+- Multi-stage Dockerfile → distroless non-root image: small, no shell, nothing running as root.
+
+## Layout
+- `server/` Go module `github.com/hackerank/dopamine-chess/server`
+  - `cmd/server/` entry point; `internal/config` env vars; `internal/httpapi` routes + handlers;
+    `internal/webui` embedded web build (`dist/` is copied in by `make build`, only `.gitkeep` is committed)
+- `web/` Vite + React + TypeScript app; piece SVGs in `web/public/pieces/`
+- `prompts/` the brief for each day; `docs/` design notes
+- `Dockerfile`, `Makefile`, `.github/workflows/ci.yml`
+
+## Commands
+- `make db-up` / `make db-down`: local Postgres in Docker on 127.0.0.1:5434
+- `make run`: run the server (reads `.env`); `make test`: Go tests
+- `make build`: build web, copy into the server, build `bin/server`
+- `cd web && npm run dev`: Vite dev server, proxies `/api` and `/healthz` to :8080
+- `cd web && npm run typecheck && npm run build`
+
+## Conventions
+Go
+- Wrap errors with `fmt.Errorf("doing x: %w", err)`; handle or return, never both.
+- Log with `log/slog` (JSON); one line per request.
+- Handlers use `r.Context()` and pass it down; any I/O gets a timeout.
+- Table-driven tests with `t.Run`; fakes via small interfaces, not mock libraries.
+
+TypeScript
+- `strict` mode; function components and hooks only.
+- Theme values live in CSS variables; no CSS frameworks or state libraries.
+
+## Rules
+- No new dependency (Go module or npm package) without asking first.
+- Config comes only from environment variables. Never print, log or commit secrets; `.env` stays git-ignored.
+- Never put connection strings or raw driver errors in HTTP responses; log them instead.
+- The server is the source of truth; the client only renders what it is told.
+- Ask before every `git push`. If the same thing fails twice, stop and explain the root cause.
+- No AI-tool attribution in commits, code, comments or docs.
+
+## Definition of done
+- `go vet ./...` and `go test ./...` pass; `npm run typecheck` and `npm run build` pass.
+- New behaviour has a test (Go) or a by-eye checklist (UI) that was actually run.
+- No secrets in the diff; CLAUDE.md and README.md still match reality.
+- One focused commit with a clear message; CI is green after push.
