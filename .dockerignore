@@ -1,0 +1,23 @@
+# Keep the build context small and free of secrets: the Dockerfile builds
+# everything it needs from source.
+
+# Version control and secrets
+.git
+.github
+.env
+.env.*
+
+# Dependencies (reinstalled inside the image)
+**/node_modules
+
+# Local build output
+bin
+web/dist
+server/internal/webui/dist
+
+# Not needed to build the image
+docs
+prompts
+**/*.md
+!web/public/pieces/LICENSE.md
+**/.DS_Store

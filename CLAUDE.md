@@ -23,7 +23,8 @@ Railway Postgres behind it.
 - `make run`: run the server (reads `.env`); `make test`: Go tests
 - `make build`: build web, copy into the server, build `bin/server`
 - `cd web && npm run dev`: Vite dev server, proxies `/api` and `/healthz` to :8080
-- `cd web && npm run typecheck && npm run build`
+- `cd web && npm run typecheck && npm run lint && npm run build`
+- `docker build -t dopamine-chess .`: the production image (runs as non-root, listens on `$PORT`)
 
 ## Conventions
 Go

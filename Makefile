@@ -9,7 +9,10 @@ PG_CONTAINER := dopamine-chess-db
 PG_VOLUME    := dopamine-chess-db-data
 PG_PORT      := 5434
 
-.PHONY: db-up db-down run test
+# go:embed can only read inside its own package, so the web build is copied here.
+WEBUI_DIST   := server/internal/webui/dist
+
+.PHONY: db-up db-down run test build
 
 ## db-up: start local Postgres in Docker on 127.0.0.1:$(PG_PORT) and wait until it accepts connections
 db-up:
@@ -39,3 +42,12 @@ run:
 ## test: vet and test the Go server
 test:
 	cd server && go vet ./... && go test ./...
+
+## build: build the web app, embed it in the server, and build bin/server
+build:
+	cd web && npm ci && npm run build
+	@# Replace the previous web build but keep the committed .gitkeep.
+	find $(WEBUI_DIST) -mindepth 1 ! -name .gitkeep -delete
+	cp -R web/dist/. $(WEBUI_DIST)/
+	cd server && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../bin/server ./cmd/server
+	@echo "built bin/server"

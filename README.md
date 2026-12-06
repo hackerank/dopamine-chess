@@ -14,6 +14,14 @@ make run                  # server on http://localhost:8080
 cd web && npm install && npm run dev   # board on http://localhost:5173
 ```
 
+## Production build
+
+```sh
+make build && ./bin/server              # one binary with the web app embedded
+docker build -t dopamine-chess .        # or one image: node → go → distroless
+docker run --rm -p 8080:8080 dopamine-chess
+```
+
 See [CLAUDE.md](CLAUDE.md) for layout, commands and conventions.
 
 ## Licence
