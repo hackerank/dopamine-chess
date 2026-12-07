@@ -5,7 +5,7 @@ the JSON API, (later) the WebSocket, and the built React app from a single origi
 Railway Postgres behind it.
 
 ## Stack and why
-- Go (stdlib `net/http`, `log/slog`) + `github.com/jackc/pgx/v5`: small, explainable, one static binary.
+- Go (stdlib `net/http`, `log/slog`) + `github.com/jackc/pgx/v5` + `github.com/corentings/chess/v2` (rules only, never an engine): small, explainable, one static binary.
 - React + TypeScript via the official Vite template: typed UI, fast dev server, no extra libraries.
 - Postgres 17 (Docker locally, Railway in production): one database we trust as the source of truth.
 - Multi-stage Dockerfile → distroless non-root image: small, no shell, nothing running as root.
@@ -13,6 +13,7 @@ Railway Postgres behind it.
 ## Layout
 - `server/` Go module `github.com/hackerank/dopamine-chess/server`
   - `cmd/server/` entry point; `internal/config` env vars; `internal/httpapi` routes + handlers;
+    `internal/rules` the only place chess rules live (wraps `corentings/chess/v2`; no library types exported);
     `internal/webui` embedded web build (`dist/` is copied in by `make build`, only `.gitkeep` is committed)
 - `web/` Vite + React + TypeScript app; piece SVGs in `web/public/pieces/`
 - `prompts/` the brief for each day; `docs/` design notes

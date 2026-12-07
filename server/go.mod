@@ -2,7 +2,10 @@ module github.com/hackerank/dopamine-chess/server
 
 go 1.26.0
 
-require github.com/jackc/pgx/v5 v5.13.0
+require (
+	github.com/corentings/chess/v2 v2.6.1
+	github.com/jackc/pgx/v5 v5.13.0
+)
 
 require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
