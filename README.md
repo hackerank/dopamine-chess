@@ -22,6 +22,10 @@ docker build -t dopamine-chess .        # or one image: node → go → distrole
 docker run --rm -p 8080:8080 dopamine-chess
 ```
 
+## Deployment
+
+Railway builds the root `Dockerfile` from `main`; the service is configured in the Railway dashboard (no config-as-code file) and needs only `DATABASE_URL`, since Railway sets `PORT` and `RAILWAY_GIT_COMMIT_SHA` itself.
+
 See [CLAUDE.md](CLAUDE.md) for layout, commands and conventions.
 
 ## Licence
