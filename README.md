@@ -14,6 +14,25 @@ make run                  # server on http://localhost:8080
 cd web && npm install && npm run dev   # board on http://localhost:5173
 ```
 
+## API
+
+| Method and path | Purpose |
+|---|---|
+| `GET /healthz` | `{"status", "db"}`: 200, or 503 when the database is configured but unreachable |
+| `GET /api/version` | `{"commit"}`: the deployed git commit, or `"dev"` |
+| `POST /api/position` | Replays `{"moves": ["e2e4", "e7e5"]}` (UCI, at most 600, body up to 16 KB) |
+
+`POST /api/position` is stateless: send the whole game every time. It answers 200 with
+`{"fen", "turn", "legalMoves", "san", "check", "status", "winner"}`, where `status` is one of
+`playing`, `checkmate`, `stalemate`, `threefold`, `fifty-move`, `insufficient-material` and
+`winner` is `null` unless the game ended in checkmate. A bad move gives 400
+`{"error", "index", "move"}`; bad JSON or too many moves give 400 `{"error"}`, and an
+oversized body gives 413.
+
+```sh
+curl -s localhost:8080/api/position -H 'Content-Type: application/json' -d '{"moves": ["e2e4", "e7e5"]}'
+```
+
 ## Production build
 
 ```sh

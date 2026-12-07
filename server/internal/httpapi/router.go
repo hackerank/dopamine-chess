@@ -36,6 +36,7 @@ func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", a.healthz)
 	mux.HandleFunc("GET /api/version", a.version)
+	mux.HandleFunc("POST /api/position", a.position)
 	// Unknown API paths get a JSON 404 instead of index.html, so typos fail loudly.
 	mux.HandleFunc("GET /api", a.apiNotFound)
 	mux.HandleFunc("GET /api/", a.apiNotFound)
