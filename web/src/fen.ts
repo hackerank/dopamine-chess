@@ -73,3 +73,57 @@ export function pieceImage(piece: Piece): string {
 export function isLightSquare(fileIndex: number, rank: number): boolean {
   return (fileIndex + rank) % 2 === 0
 }
+
+/** The piece-placement field of a full FEN string. */
+export function placementOf(fen: string): string {
+  return fen.split(' ')[0]
+}
+
+/** Writes a Placement back as a FEN piece-placement field. */
+export function serializePlacement(placement: Placement): string {
+  const rows: string[] = []
+  for (let rank = 8; rank >= 1; rank--) {
+    let row = ''
+    let empty = 0
+    for (const file of FILES) {
+      const piece = placement.get(`${file}${rank}`)
+      if (!piece) {
+        empty += 1
+        continue
+      }
+      if (empty > 0) row += String(empty)
+      empty = 0
+      const letter = Object.keys(PIECE_TYPES).find((k) => PIECE_TYPES[k] === piece.type) ?? 'p'
+      row += piece.color === 'white' ? letter.toUpperCase() : letter
+    }
+    if (empty > 0) row += String(empty)
+    rows.push(row)
+  }
+  return rows.join('/')
+}
+
+/**
+ * Moves one piece for the optimistic update: from-square to to-square, with
+ * the promotion piece if the UCI move names one. It knows no rules (castling
+ * rooks and en passant captures are fixed when the server's FEN arrives).
+ */
+export function applyUciToPlacement(placementField: string, uci: string): string {
+  const placement = parsePlacement(placementField)
+  const from = uci.slice(0, 2)
+  const to = uci.slice(2, 4)
+  const piece = placement.get(from)
+  if (!piece) return placementField
+
+  placement.delete(from)
+  const promotion = PIECE_TYPES[uci.slice(4, 5)]
+  placement.set(to, promotion ? { color: piece.color, type: promotion } : piece)
+  return serializePlacement(placement)
+}
+
+/** The square of color's king, if it is on the board. */
+export function findKing(placement: Placement, color: Color): string | undefined {
+  for (const [square, piece] of placement) {
+    if (piece.type === 'king' && piece.color === color) return square
+  }
+  return undefined
+}

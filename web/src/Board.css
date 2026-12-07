@@ -86,3 +86,61 @@
   right: 5%;
   bottom: 4%;
 }
+
+/* ---- Interaction ---- */
+
+/* The board owns every pointer gesture, so touch drags move pieces instead of scrolling. */
+.board-interactive {
+  touch-action: none;
+}
+
+.square-movable {
+  cursor: grab;
+}
+
+/* Highlights paint over the square colour (an inset shadow sits above the
+   background and below the square's content). */
+.square-last-move {
+  box-shadow: inset 0 0 0 100vmax var(--hl-last-move);
+}
+
+.square-selected {
+  box-shadow: inset 0 0 0 100vmax var(--hl-selected);
+}
+
+.square-check {
+  background-image: var(--hl-check);
+}
+
+/* A quiet target: a dot in the middle of the square. */
+.target-dot {
+  position: absolute;
+  inset: 37%;
+  z-index: 2;
+  border-radius: 50%;
+  background: var(--hl-target);
+  pointer-events: none;
+}
+
+/* A capture target: a ring around the piece that can be taken. */
+.target-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 calc(var(--board-size) / 8 * 0.09) var(--hl-target);
+  pointer-events: none;
+}
+
+/* The piece left behind while it is being dragged. */
+.piece-lifted {
+  opacity: 0.35;
+}
+
+/* The piece under the pointer while dragging. */
+.piece-floating {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  cursor: grabbing;
+}

@@ -13,11 +13,83 @@
   letter-spacing: 0.02em;
 }
 
-.app-main {
+/* Board on the left, panel on the right; the panel wraps underneath on narrow screens. */
+.game {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1.5rem;
+}
+
+/* The promotion picker is positioned over this box. */
+.board-area {
+  position: relative;
+}
+
+.side-panel {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 1rem;
+  gap: 0.75rem;
+  width: min(92vw, 280px);
+}
+
+.game-status {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  font-weight: 600;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+
+.game-status.game-over {
+  font-size: 1.1rem;
+  background: var(--game-over-bg);
+}
+
+.notice {
+  margin: 0;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.9rem;
+  background: var(--notice-bg);
+  border: 1px solid var(--notice-border);
+  border-radius: 6px;
+}
+
+.move-list,
+.move-list-empty {
+  margin: 0;
+  padding: 0.5rem 0.8rem;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+
+.move-list {
+  max-height: min(40vh, 360px);
+  overflow-y: auto;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-list li {
+  display: grid;
+  grid-template-columns: 2.75rem 1fr 1fr;
+}
+
+.move-number {
+  color: var(--text-muted);
+}
+
+.move-list-empty {
+  color: var(--text-muted);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .button {
@@ -31,8 +103,18 @@
   cursor: pointer;
 }
 
-.button:hover {
+.button:hover:not(:disabled) {
   background-color: var(--button-bg-hover);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.button-quiet {
+  padding: 0.25rem 0.75rem;
+  font-weight: 500;
 }
 
 .button:focus-visible {
