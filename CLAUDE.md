@@ -46,6 +46,9 @@ TypeScript
 - Ask before every `git push`. If the same thing fails twice, stop and explain the root cause.
 - No AI-tool attribution in commits, code, comments or docs.
 
+## Lessons
+- Day 2: the server owns the rules; the browser sends the whole UCI move list and draws the answer. Wrap libraries in our own types and pin their surprises with tests (draws it only lets you claim, a UCI decoder that checks only the first square).
+
 ## Definition of done
 - `go vet ./...` and `go test ./...` pass; `npm run typecheck` and `npm run build` pass.
 - New behaviour has a test (Go) or a by-eye checklist (UI) that was actually run.
