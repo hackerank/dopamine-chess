@@ -6,7 +6,7 @@ Railway Postgres behind it.
 
 ## Stack and why
 - Go (stdlib `net/http`, `log/slog`) + `github.com/jackc/pgx/v5` + `github.com/corentings/chess/v2` (rules only, never an engine): small, explainable, one static binary.
-- React + TypeScript via the official Vite template: typed UI, fast dev server, no extra libraries.
+- React + TypeScript via the official Vite template, plus `react-router` for pages: typed UI, fast dev server.
 - Postgres 17 (Docker locally, Railway in production): one database we trust as the source of truth.
 - Multi-stage Dockerfile → distroless non-root image: small, no shell, nothing running as root.
 
@@ -18,7 +18,7 @@ Railway Postgres behind it.
     `internal/db` migrations (`migrations/NNNN_name.sql`, applied at startup); `internal/testdb` per-test schemas;
     `internal/rules` the only place chess rules live (wraps `corentings/chess/v2`; no library types exported);
     `internal/webui` embedded web build (`dist/` is copied in by `make build`, only `.gitkeep` is committed)
-- `web/` Vite + React + TypeScript app; piece SVGs in `web/public/pieces/`
+- `web/` Vite + React + TypeScript app (routes `/`, `/login`, `/signup`, `/settings`); pieces in `web/public/pieces/`
 - `prompts/` the brief for each day; `docs/` design notes
 - `Dockerfile`, `Makefile`, `.github/workflows/ci.yml`
 

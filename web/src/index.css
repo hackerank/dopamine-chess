@@ -42,6 +42,16 @@
   --game-over-bg: #3d5a1e;
   --backdrop: rgb(20 14 10 / 0.6);
 
+  /* Forms and messages */
+  --input-bg: #15110e;
+  --input-border: #6b4b32;
+  --accent: #c8893f;
+  --accent-text: #1e1915;
+  --error-bg: #4a1f1a;
+  --error-border: #c0503c;
+  --success-bg: #24391a;
+  --success-border: #6f9a3a;
+
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
