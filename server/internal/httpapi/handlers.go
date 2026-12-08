@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hackerank/dopamine-chess/server/internal/store"
+	"github.com/hackerank/dopamine-chess/server/internal/workgate"
 )
 
 // dbPingTimeout bounds how long /healthz waits for the database.
@@ -22,6 +23,8 @@ type api struct {
 	cookieSecure bool
 	trustRealIP  bool
 	newHandle    func() (string, error)
+	hashGate     *workgate.Gate
+	hashWait     time.Duration
 }
 
 type healthResponse struct {

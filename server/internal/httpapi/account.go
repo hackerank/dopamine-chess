@@ -30,6 +30,7 @@ const (
 	msgPhoneTaken       = "An account with this mobile number already exists."
 	msgHandleTaken      = "That handle is taken."
 	msgWrongCurrent     = "Current password is wrong."
+	msgBusy             = "The server is busy. Please try again in a moment."
 )
 
 type credentialsRequest struct {
@@ -82,9 +83,13 @@ func (a *api) signup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	hash, err := auth.HashPassword(req.Password)
-	if err != nil {
-		a.fail(w, r, "hashing password", err)
+	var hash string
+	var hashErr error
+	if !a.argon(w, r, func() { hash, hashErr = auth.HashPassword(req.Password) }) {
+		return
+	}
+	if hashErr != nil {
+		a.fail(w, r, "hashing password", hashErr)
 		return
 	}
 
@@ -164,15 +169,19 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	match := false
-	if found {
-		ok, err := auth.VerifyPassword(req.Password, hash)
-		if err != nil {
-			a.fail(w, r, "verifying password", err)
-			return
+	var verifyErr error
+	if !a.argon(w, r, func() {
+		if found {
+			match, verifyErr = auth.VerifyPassword(req.Password, hash)
+		} else {
+			auth.DummyVerify(req.Password)
 		}
-		match = ok
-	} else {
-		auth.DummyVerify(req.Password)
+	}) {
+		return
+	}
+	if verifyErr != nil {
+		a.fail(w, r, "verifying password", verifyErr)
+		return
 	}
 
 	if !match {
@@ -262,9 +271,13 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, "reading password hash", err)
 		return
 	}
-	ok, err := auth.VerifyPassword(req.CurrentPassword, hash)
-	if err != nil {
-		a.fail(w, r, "verifying password", err)
+	var ok bool
+	var verifyErr error
+	if !a.argon(w, r, func() { ok, verifyErr = auth.VerifyPassword(req.CurrentPassword, hash) }) {
+		return
+	}
+	if verifyErr != nil {
+		a.fail(w, r, "verifying password", verifyErr)
 		return
 	}
 	if !ok {
@@ -275,9 +288,13 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 		a.limits.LoginPerIdentifier.Reset(key)
 	}
 
-	newHash, err := auth.HashPassword(req.NewPassword)
-	if err != nil {
-		a.fail(w, r, "hashing password", err)
+	var newHash string
+	var hashErr error
+	if !a.argon(w, r, func() { newHash, hashErr = auth.HashPassword(req.NewPassword) }) {
+		return
+	}
+	if hashErr != nil {
+		a.fail(w, r, "hashing password", hashErr)
 		return
 	}
 	if err := a.store.ChangePassword(r.Context(), s.user.ID, newHash, s.tokenHash); err != nil {
@@ -323,6 +340,20 @@ func accountKeys(u store.User) []string {
 		keys = append(keys, identifierKey(auth.Identifier{Kind: auth.KindPhone, Value: *u.Phone}))
 	}
 	return keys
+}
+
+// argon runs one argon2id job (hash or verify) through the hash gate. If no
+// slot frees up within hashWait it answers 503 and reports false: a burst of
+// log-ins then waits or is turned away instead of exhausting memory.
+func (a *api) argon(w http.ResponseWriter, r *http.Request, job func()) bool {
+	ctx, cancel := context.WithTimeout(r.Context(), a.hashWait)
+	defer cancel()
+	if err := a.hashGate.Do(ctx, job); err != nil {
+		w.Header().Set("Retry-After", "5")
+		writeError(w, http.StatusServiceUnavailable, msgBusy)
+		return false
+	}
+	return true
 }
 
 // take records an attempt against l for key, or answers 429 with Retry-After

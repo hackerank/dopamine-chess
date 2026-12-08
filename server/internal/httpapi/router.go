@@ -10,6 +10,7 @@ import (
 	"github.com/hackerank/dopamine-chess/server/internal/auth"
 	"github.com/hackerank/dopamine-chess/server/internal/ratelimit"
 	"github.com/hackerank/dopamine-chess/server/internal/store"
+	"github.com/hackerank/dopamine-chess/server/internal/workgate"
 )
 
 // Pinger is the one thing the health check needs from the database.
@@ -41,7 +42,17 @@ type Deps struct {
 	Limits Limits
 	// NewHandle generates default handles; nil means auth.GenerateHandle.
 	NewHandle func() (string, error)
+	// HashGate caps simultaneous argon2id jobs; nil means DefaultHashSlots.
+	HashGate *workgate.Gate
+	// HashWait is how long a request waits for a slot before 503; 0 means 5s.
+	HashWait time.Duration
 }
+
+// DefaultHashSlots is how many argon2id jobs may run at once. Each uses about
+// 19 MiB, so 4 slots cap that memory near 76 MiB however many requests arrive.
+// A fixed number rather than runtime.NumCPU(): containers can report the
+// host's cores, not their own share.
+const DefaultHashSlots = 4
 
 // Limits are the in-memory rate limiters for log-in and sign-up.
 type Limits struct {
@@ -72,12 +83,20 @@ func NewHandler(d Deps) http.Handler {
 		cookieSecure: d.CookieSecure,
 		trustRealIP:  d.TrustRealIP,
 		newHandle:    d.NewHandle,
+		hashGate:     d.HashGate,
+		hashWait:     d.HashWait,
 	}
 	if a.limits.LoginPerIdentifier == nil || a.limits.LoginPerIP == nil || a.limits.SignupPerIP == nil {
 		a.limits = DefaultLimits()
 	}
 	if a.newHandle == nil {
 		a.newHandle = auth.GenerateHandle
+	}
+	if a.hashGate == nil {
+		a.hashGate = workgate.New(DefaultHashSlots)
+	}
+	if a.hashWait == 0 {
+		a.hashWait = 5 * time.Second
 	}
 
 	web := d.Web

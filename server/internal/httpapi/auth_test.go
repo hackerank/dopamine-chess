@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/hackerank/dopamine-chess/server/internal/db"
 	"github.com/hackerank/dopamine-chess/server/internal/store"
 	"github.com/hackerank/dopamine-chess/server/internal/testdb"
+	"github.com/hackerank/dopamine-chess/server/internal/workgate"
 )
 
 const (
@@ -586,4 +588,31 @@ func TestSimultaneousGuessesStillStopAtTen(t *testing.T) {
 	if counts[http.StatusUnauthorized] != 10 || counts[http.StatusTooManyRequests] != 30 {
 		t.Errorf("got %v, want exactly 10 × 401 (guesses checked) and 30 × 429", counts)
 	}
+}
+
+// Security review M2: argon2id work is capped. With the only slot taken, a
+// log-in waits briefly and then gets 503 instead of piling up in memory.
+func TestBusyServerAnswers503(t *testing.T) {
+	t.Parallel()
+	gate := workgate.New(1)
+	s := newAuthServer(t, func(d *Deps) {
+		d.HashGate = gate
+		d.HashWait = 100 * time.Millisecond
+	})
+	expect(t, s.browser(t, "203.0.113.41").signup("magnus@example.com", "", goodPassword), http.StatusCreated)
+
+	release := make(chan struct{})
+	held := make(chan struct{})
+	go gate.Do(context.Background(), func() { close(held); <-release })
+	<-held
+
+	busy := s.browser(t, "203.0.113.42").login("magnus@example.com", "", goodPassword)
+	expectError(t, busy, http.StatusServiceUnavailable, "The server is busy. Please try again in a moment.")
+	if busy.header.Get("Retry-After") == "" {
+		t.Error("503 without Retry-After")
+	}
+	expect(t, s.browser(t, "203.0.113.43").signup("hikaru@example.com", "", goodPassword), http.StatusServiceUnavailable)
+
+	close(release)
+	expect(t, s.browser(t, "203.0.113.44").login("magnus@example.com", "", goodPassword), http.StatusOK)
 }
