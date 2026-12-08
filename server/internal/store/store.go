@@ -148,13 +148,14 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	return nil
 }
 
-// DeleteExpiredSessions tidies one user's dead sessions (run at log-in).
-func (s *Store) DeleteExpiredSessions(ctx context.Context, userID string) error {
-	if _, err := s.pool.Exec(ctx,
-		"DELETE FROM sessions WHERE user_id = $1 AND expires_at <= now()", userID); err != nil {
-		return fmt.Errorf("deleting expired sessions: %w", err)
+// DeleteExpiredSessions removes every expired session, for all users, and
+// says how many it removed. The server's janitor runs it every hour.
+func (s *Store) DeleteExpiredSessions(ctx context.Context) (int64, error) {
+	tag, err := s.pool.Exec(ctx, "DELETE FROM sessions WHERE expires_at <= now()")
+	if err != nil {
+		return 0, fmt.Errorf("deleting expired sessions: %w", err)
 	}
-	return nil
+	return tag.RowsAffected(), nil
 }
 
 // RenameUser changes a handle; ErrHandleTaken if another account has it in any letter case.

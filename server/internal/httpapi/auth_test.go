@@ -625,3 +625,28 @@ func TestBusyServerAnswers503(t *testing.T) {
 	close(release)
 	expect(t, s.browser(t, "203.0.113.44").login("magnus@example.com", "", goodPassword), http.StatusOK)
 }
+
+// Security review L3: logging in again from a browser that already has a
+// session replaces that session rather than leaving its row behind.
+func TestLoginAgainReplacesThisBrowsersSession(t *testing.T) {
+	t.Parallel()
+	s := newAuthServer(t)
+	b := s.browser(t, "203.0.113.45")
+	expect(t, b.signup("magnus@example.com", "", goodPassword), http.StatusCreated)
+	first := b.http.Jar.Cookies(mustURL(t, s.url))
+
+	expect(t, b.login("magnus@example.com", "", goodPassword), http.StatusOK)
+	expect(t, b.login("magnus@example.com", "", goodPassword), http.StatusOK)
+
+	var rows int
+	if err := s.pool.QueryRow(context.Background(), "SELECT count(*) FROM sessions").Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 {
+		t.Errorf("%d session rows after three log-ins from one browser, want 1", rows)
+	}
+	stale := s.browser(t, "203.0.113.45")
+	stale.http.Jar.SetCookies(mustURL(t, s.url), first)
+	expect(t, stale.me(), http.StatusUnauthorized)
+	expect(t, b.me(), http.StatusOK)
+}

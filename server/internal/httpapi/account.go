@@ -317,9 +317,13 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 // (having already answered) if that failed.
 func (a *api) startSession(w http.ResponseWriter, r *http.Request, userID string) bool {
 	ctx := r.Context()
-	if err := a.store.DeleteExpiredSessions(ctx, userID); err != nil {
-		a.fail(w, r, "tidying sessions", err)
-		return false
+	// This browser's previous session, if any, ends here: its cookie is about
+	// to be replaced, so its row would only linger (security review L3).
+	if old, ok := sessionFrom(ctx); ok {
+		if err := a.store.DeleteSession(ctx, old.tokenHash); err != nil {
+			a.fail(w, r, "ending the previous session", err)
+			return false
+		}
 	}
 	token, hash, err := auth.NewSessionToken()
 	if err != nil {

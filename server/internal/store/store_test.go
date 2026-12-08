@@ -133,7 +133,7 @@ func TestSessions(t *testing.T) {
 		t.Errorf("expired session: error = %v, want ErrNotFound", err)
 	}
 
-	if err := s.DeleteExpiredSessions(ctx, magnus.ID); err != nil {
+	if _, err := s.DeleteExpiredSessions(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var left int
@@ -204,5 +204,38 @@ func TestChangePasswordReplacesAllSessions(t *testing.T) {
 	}
 	if len(left) != 2 || left[0] != "fresh" || left[1] != "hikaru" {
 		t.Errorf("sessions left = %v, want [fresh hikaru]: all of Magnus's old ones end, one new one starts", left)
+	}
+}
+
+// Security review L3: the janitor removes expired sessions of every user,
+// including people who never log in again.
+func TestDeleteExpiredSessionsForEveryone(t *testing.T) {
+	ctx := context.Background()
+	s, pool := newStore(t)
+	magnus := mustCreate(t, s, "Magnus", magnusEmail)
+	hikaru := mustCreate(t, s, "Hikaru", hikaruPhone)
+	past, future := time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	for _, sess := range []struct {
+		user, hash string
+		expires    time.Time
+	}{
+		{magnus.ID, "m-old", past}, {magnus.ID, "m-live", future},
+		{hikaru.ID, "h-old-1", past}, {hikaru.ID, "h-old-2", past},
+	} {
+		if err := s.CreateSession(ctx, sess.user, []byte(sess.hash), sess.expires); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	deleted, err := s.DeleteExpiredSessions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 3 {
+		t.Errorf("deleted %d sessions, want 3", deleted)
+	}
+	var left []byte
+	if err := pool.QueryRow(ctx, "SELECT token_hash FROM sessions").Scan(&left); err != nil || string(left) != "m-live" {
+		t.Errorf("left %q (%v), want only m-live", left, err)
 	}
 }

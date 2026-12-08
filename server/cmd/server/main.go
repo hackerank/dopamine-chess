@@ -65,6 +65,10 @@ func run(logger *slog.Logger) error {
 		go l.RunSweeper(ctx, time.Minute)
 	}
 
+	// Expired sessions already count as none; the janitor deletes their rows.
+	accounts := store.New(pool)
+	go runSessionJanitor(ctx, accounts, logger)
+
 	srv := &http.Server{
 		Addr: net.JoinHostPort("0.0.0.0", cfg.Port),
 		Handler: httpapi.NewHandler(httpapi.Deps{
@@ -72,7 +76,7 @@ func run(logger *slog.Logger) error {
 			DB:             pool,
 			Commit:         cfg.Commit,
 			Web:            webui.Handler(webui.Dist()),
-			Store:          store.New(pool),
+			Store:          accounts,
 			AllowedOrigins: cfg.AllowedOrigins,
 			CookieSecure:   cfg.CookieSecure,
 			TrustRealIP:    cfg.TrustRealIP,
@@ -133,4 +137,27 @@ func prepareDatabase(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logge
 	}
 	logger.Info("database ready", "migrations_applied", len(applied))
 	return nil
+}
+
+// sessionJanitorInterval is how often expired session rows are deleted.
+const sessionJanitorInterval = time.Hour
+
+// runSessionJanitor deletes expired sessions now and then every hour, until
+// ctx is cancelled. Failures are logged and retried at the next tick.
+func runSessionJanitor(ctx context.Context, accounts *store.Store, logger *slog.Logger) {
+	ticker := time.NewTicker(sessionJanitorInterval)
+	defer ticker.Stop()
+	for {
+		deleted, err := accounts.DeleteExpiredSessions(ctx)
+		if err != nil && ctx.Err() == nil {
+			logger.Error("deleting expired sessions", "err", err)
+		} else if deleted > 0 {
+			logger.Info("expired sessions deleted", "count", deleted)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
