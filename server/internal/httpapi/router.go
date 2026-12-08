@@ -5,6 +5,11 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
+
+	"github.com/hackerank/dopamine-chess/server/internal/auth"
+	"github.com/hackerank/dopamine-chess/server/internal/ratelimit"
+	"github.com/hackerank/dopamine-chess/server/internal/store"
 )
 
 // Pinger is the one thing the health check needs from the database.
@@ -22,11 +27,58 @@ type Deps struct {
 	Commit string
 	// Web serves the built React app (and the SPA fallback).
 	Web http.Handler
+
+	// Store holds accounts and sessions. Routes that need it are only reached
+	// with a session or a log-in, so tests of other routes may leave it nil.
+	Store *store.Store
+	// AllowedOrigins are the only origins whose state-changing requests are accepted.
+	AllowedOrigins []string
+	// CookieSecure marks the session cookie Secure (off only for local http).
+	CookieSecure bool
+	// TrustRealIP reads the client IP from X-Real-IP (on Railway only).
+	TrustRealIP bool
+	// Limits are the rate limiters; zero value means DefaultLimits().
+	Limits Limits
+	// NewHandle generates default handles; nil means auth.GenerateHandle.
+	NewHandle func() (string, error)
 }
 
-// NewHandler returns the server's root handler: all routes plus request logging.
+// Limits are the in-memory rate limiters for log-in and sign-up.
+type Limits struct {
+	LoginPerIdentifier *ratelimit.Limiter
+	LoginPerIP         *ratelimit.Limiter
+	SignupPerIP        *ratelimit.Limiter
+}
+
+// DefaultLimits: 10 failed log-ins per identifier and 50 per IP every 15
+// minutes; 10 sign-ups per IP per hour.
+func DefaultLimits() Limits {
+	return Limits{
+		LoginPerIdentifier: ratelimit.New(10, 15*time.Minute),
+		LoginPerIP:         ratelimit.New(50, 15*time.Minute),
+		SignupPerIP:        ratelimit.New(10, time.Hour),
+	}
+}
+
+// NewHandler returns the server's root handler: all routes plus, from the
+// outside in, request logging, the cross-site check and session loading.
 func NewHandler(d Deps) http.Handler {
-	a := &api{logger: d.Logger, db: d.DB, commit: d.Commit}
+	a := &api{
+		logger:       d.Logger,
+		db:           d.DB,
+		commit:       d.Commit,
+		store:        d.Store,
+		limits:       d.Limits,
+		cookieSecure: d.CookieSecure,
+		trustRealIP:  d.TrustRealIP,
+		newHandle:    d.NewHandle,
+	}
+	if a.limits.LoginPerIdentifier == nil || a.limits.LoginPerIP == nil || a.limits.SignupPerIP == nil {
+		a.limits = DefaultLimits()
+	}
+	if a.newHandle == nil {
+		a.newHandle = auth.GenerateHandle
+	}
 
 	web := d.Web
 	if web == nil {
@@ -37,11 +89,24 @@ func NewHandler(d Deps) http.Handler {
 	mux.HandleFunc("GET /healthz", a.healthz)
 	mux.HandleFunc("GET /api/version", a.version)
 	mux.HandleFunc("POST /api/position", a.position)
+
+	// Accounts. Everything that changes an account is under /api/me and acts
+	// on the session's own user: there is no user id in any URL to tamper with.
+	mux.HandleFunc("POST /api/auth/signup", a.signup)
+	mux.HandleFunc("POST /api/auth/login", a.login)
+	mux.HandleFunc("POST /api/auth/logout", a.logout)
+	mux.HandleFunc("GET /api/me", a.requireAuth(a.me))
+	mux.HandleFunc("PATCH /api/me", a.requireAuth(a.rename))
+	mux.HandleFunc("POST /api/me/password", a.requireAuth(a.changePassword))
+
 	// Unknown API paths get a JSON 404 instead of index.html, so typos fail loudly.
 	mux.HandleFunc("GET /api", a.apiNotFound)
 	mux.HandleFunc("GET /api/", a.apiNotFound)
 	// Everything else is the web app; unknown paths fall back to index.html.
 	mux.Handle("GET /", web)
 
-	return logRequests(d.Logger, mux)
+	var h http.Handler = mux
+	h = a.loadSession(h)
+	h = sameOriginJSON(d.AllowedOrigins, h) // reject cross-site requests before any database work
+	return logRequests(d.Logger, h)
 }

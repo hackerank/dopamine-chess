@@ -24,13 +24,17 @@ var webStub = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("web app"))
 })
 
+// testOrigin is the one origin test handlers accept for state-changing requests.
+const testOrigin = "http://localhost:8080"
+
 // newTestHandler builds the handler with a logger that writes into logs.
 func newTestHandler(db Pinger, logs *bytes.Buffer) http.Handler {
 	return NewHandler(Deps{
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)),
-		DB:     db,
-		Commit: "abc123",
-		Web:    webStub,
+		Logger:         slog.New(slog.NewJSONHandler(logs, nil)),
+		DB:             db,
+		Commit:         "abc123",
+		Web:            webStub,
+		AllowedOrigins: []string{testOrigin},
 	})
 }
 
@@ -159,7 +163,10 @@ func TestRouting(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			rec := httptest.NewRecorder()
-			newTestHandler(nil, &logs).ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			req.Header.Set("Origin", testOrigin)
+			req.Header.Set("Content-Type", "application/json")
+			newTestHandler(nil, &logs).ServeHTTP(rec, req)
 
 			if rec.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)

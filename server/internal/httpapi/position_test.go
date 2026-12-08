@@ -162,6 +162,7 @@ func TestPosition(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/api/position", strings.NewReader(tt.body))
 			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", testOrigin)
 			newTestHandler(nil, &logs).ServeHTTP(rec, req)
 
 			if rec.Code != tt.wantStatus {
@@ -205,6 +206,8 @@ func TestPositionResponseShape(t *testing.T) {
 	var logs bytes.Buffer
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/position", strings.NewReader(`{"moves": []}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", testOrigin)
 	newTestHandler(nil, &logs).ServeHTTP(rec, req)
 
 	var got map[string]json.RawMessage

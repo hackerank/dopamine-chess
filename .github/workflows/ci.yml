@@ -42,6 +42,27 @@ jobs:
     defaults:
       run:
         working-directory: server
+
+    # A throwaway Postgres for the integration tests. It lives only inside this
+    # job, so its password is not a secret. The database name ends in _test,
+    # which the tests require before they touch anything.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dopamine_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dopamine_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/dopamine_test?sslmode=disable
+
     steps:
       - uses: actions/checkout@v7
 

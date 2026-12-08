@@ -22,6 +22,12 @@ cd web && npm install && npm run dev   # board on http://localhost:5173
 | `GET /healthz` | `{"status", "db"}`: 200, or 503 when the database is unreachable |
 | `GET /api/version` | `{"commit"}`: the deployed git commit, or `"dev"` |
 | `POST /api/position` | Replays `{"moves": ["e2e4", "e7e5"]}` (UCI, at most 600, body up to 16 KB) |
+| `POST /api/auth/signup` | `{identifier, countryCode, password}` → 201 and a session; 409 if the email or phone is taken |
+| `POST /api/auth/login` | Same body → 200 and a session; every failure is the same 401 |
+| `POST /api/auth/logout` | Ends the session on the server and clears the cookie → 204 |
+| `GET /api/me` | `{id, handle, email, phone, createdAt}`, or 401 without a session |
+| `PATCH /api/me` | `{handle}` → 200; 400 for a bad format, 409 if taken in any letter case |
+| `POST /api/me/password` | `{currentPassword, newPassword}` → 204 and every other session ends; 403 if the current password is wrong |
 
 `POST /api/position` is stateless: send the whole game every time. It answers 200 with
 `{"fen", "turn", "legalMoves", "san", "check", "status", "winner"}`, where `status` is one of
@@ -30,9 +36,32 @@ cd web && npm install && npm run dev   # board on http://localhost:5173
 `{"error", "index", "move"}`; bad JSON or too many moves give 400 `{"error"}`, and an
 oversized body gives 413.
 
+Every POST, PATCH, PUT or DELETE under `/api/` must be JSON and carry an `Origin` listed in
+`APP_ORIGIN`, or it gets 403. Browsers add `Origin` themselves; with curl, add it:
+
 ```sh
-curl -s localhost:8080/api/position -H 'Content-Type: application/json' -d '{"moves": ["e2e4", "e7e5"]}'
+curl -s localhost:8080/api/position -H 'Origin: http://localhost:8080' \
+  -H 'Content-Type: application/json' -d '{"moves": ["e2e4", "e7e5"]}'
 ```
+
+Accounts: an identifier is an email (anything with `@`) or a mobile number, normalised to
+E.164 with `countryCode` (default `+91`) unless typed with its own `+`. Formats are checked,
+ownership is not (no verification yet). Passwords are stored as argon2id hashes; the
+`dc_session` cookie holds a random token whose SHA-256 is all the database keeps. Failed
+log-ins are limited to 10 per identifier and 50 per IP every 15 minutes, sign-ups to 10 per
+IP per hour (429 with `Retry-After`).
+
+## Configuration
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `DATABASE_URL` | yes | Postgres connection string |
+| `APP_ORIGIN` | yes | Comma-separated origins allowed to send state-changing requests, e.g. `https://chess.example.com` |
+| `COOKIE_SECURE` | no | Defaults to `true`; set `false` only for local http |
+| `PORT` | no | Defaults to `8080`; Railway sets it |
+
+On Railway, `RAILWAY_ENVIRONMENT_ID` (set by Railway) makes the server read the client IP
+from `X-Real-IP`, which Railway's edge sets; elsewhere it uses the socket address.
 
 ## Database
 

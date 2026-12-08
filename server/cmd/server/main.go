@@ -19,6 +19,8 @@ import (
 	"github.com/hackerank/dopamine-chess/server/internal/config"
 	"github.com/hackerank/dopamine-chess/server/internal/db"
 	"github.com/hackerank/dopamine-chess/server/internal/httpapi"
+	"github.com/hackerank/dopamine-chess/server/internal/ratelimit"
+	"github.com/hackerank/dopamine-chess/server/internal/store"
 	"github.com/hackerank/dopamine-chess/server/internal/webui"
 )
 
@@ -57,13 +59,24 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
+	// Rate-limit counters live in memory; a sweeper drops idle keys every minute.
+	limits := httpapi.DefaultLimits()
+	for _, l := range []*ratelimit.Limiter{limits.LoginPerIdentifier, limits.LoginPerIP, limits.SignupPerIP} {
+		go l.RunSweeper(ctx, time.Minute)
+	}
+
 	srv := &http.Server{
 		Addr: net.JoinHostPort("0.0.0.0", cfg.Port),
 		Handler: httpapi.NewHandler(httpapi.Deps{
-			Logger: logger,
-			DB:     pool,
-			Commit: cfg.Commit,
-			Web:    webui.Handler(webui.Dist()),
+			Logger:         logger,
+			DB:             pool,
+			Commit:         cfg.Commit,
+			Web:            webui.Handler(webui.Dist()),
+			Store:          store.New(pool),
+			AllowedOrigins: cfg.AllowedOrigins,
+			CookieSecure:   cfg.CookieSecure,
+			TrustRealIP:    cfg.TrustRealIP,
+			Limits:         limits,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,  // slow-header (Slowloris) protection
 		ReadTimeout:       15 * time.Second, // whole request, including body
@@ -77,6 +90,9 @@ func run(logger *slog.Logger) error {
 		logger.Info("server listening",
 			"addr", srv.Addr,
 			"commit", cfg.Commit,
+			"allowed_origins", cfg.AllowedOrigins,
+			"cookie_secure", cfg.CookieSecure,
+			"trust_real_ip", cfg.TrustRealIP,
 		)
 		errCh <- srv.ListenAndServe()
 	}()

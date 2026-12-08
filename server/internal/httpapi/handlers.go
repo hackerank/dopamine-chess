@@ -6,15 +6,22 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/hackerank/dopamine-chess/server/internal/store"
 )
 
 // dbPingTimeout bounds how long /healthz waits for the database.
 const dbPingTimeout = 2 * time.Second
 
 type api struct {
-	logger *slog.Logger
-	db     Pinger
-	commit string
+	logger       *slog.Logger
+	db           Pinger
+	commit       string
+	store        *store.Store
+	limits       Limits
+	cookieSecure bool
+	trustRealIP  bool
+	newHandle    func() (string, error)
 }
 
 type healthResponse struct {

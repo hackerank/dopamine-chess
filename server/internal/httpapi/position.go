@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -83,16 +82,7 @@ func (a *api) position(w http.ResponseWriter, r *http.Request) {
 // decodePositionRequest reads exactly one JSON object with no unknown fields.
 func decodePositionRequest(body io.Reader) (positionRequest, error) {
 	var req positionRequest
-	dec := json.NewDecoder(body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		return positionRequest{}, err
-	}
-	// Anything after the object (a second object, stray text) is an error.
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		if err == nil {
-			err = errors.New("unexpected data after the JSON object")
-		}
+	if err := decodeStrict(body, &req); err != nil {
 		return positionRequest{}, err
 	}
 	return req, nil
