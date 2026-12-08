@@ -51,6 +51,7 @@ TypeScript
 
 ## Lessons
 - Day 2: the server owns the rules; the browser sends the whole UCI move list and draws the answer. Wrap libraries in our own types and pin their surprises with tests (draws it only lets you claim, a UCI decoder that checks only the first square).
+- Day 3: store secrets one-way (argon2id passwords, SHA-256 tokens), authorize by design (only `/api/me` changes an account), then attack your own code: a limit that checks before it counts lets a burst through.
 
 ## Definition of done
 - `go vet ./...` and `go test ./...` pass; `npm run typecheck` and `npm run build` pass.
