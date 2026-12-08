@@ -415,10 +415,19 @@ func TestChangePasswordEndsOtherSessions(t *testing.T) {
 	expectError(t, laptop.do("POST", "/api/me/password", map[string]string{"currentPassword": goodPassword, "newPassword": "short"}),
 		http.StatusBadRequest, auth.ErrPasswordTooShort.Error())
 
-	expect(t, laptop.do("POST", "/api/me/password", map[string]string{"currentPassword": goodPassword, "newPassword": "a new password"}),
-		http.StatusNoContent)
-	expect(t, laptop.me(), http.StatusOK)          // this session stays
-	expect(t, phone.me(), http.StatusUnauthorized) // the other one ended
+	oldCookies := laptop.http.Jar.Cookies(mustURL(t, s.url))
+	changed := laptop.do("POST", "/api/me/password", map[string]string{"currentPassword": goodPassword, "newPassword": "a new password"})
+	expect(t, changed, http.StatusNoContent)
+	if !strings.Contains(changed.header.Get("Set-Cookie"), "dc_session=") {
+		t.Error("a password change should send a fresh session cookie")
+	}
+	expect(t, laptop.me(), http.StatusOK)          // this browser stays logged in, on a new token
+	expect(t, phone.me(), http.StatusUnauthorized) // the other session ended
+
+	// Security review L2: the token this browser used before the change is dead too.
+	stale := s.browser(t, "203.0.113.20")
+	stale.http.Jar.SetCookies(mustURL(t, s.url), oldCookies)
+	expect(t, stale.me(), http.StatusUnauthorized)
 
 	other := s.browser(t, "203.0.113.22")
 	expectError(t, other.login("magnus@example.com", "", goodPassword), http.StatusUnauthorized, genericLoginError)

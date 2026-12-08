@@ -185,10 +185,11 @@ func (s *Store) PasswordHash(ctx context.Context, userID string) (string, error)
 	return *hash, nil
 }
 
-// ChangePassword stores a new hash and ends every other session of the user,
-// in one transaction: there is no moment when the new password is set but a
-// stolen session still works.
-func (s *Store) ChangePassword(ctx context.Context, userID, newHash string, keepSession []byte) error {
+// ChangePassword stores a new hash, ends every session of the user (the
+// current one included) and starts one fresh session, all in one transaction:
+// there is no moment when the new password is set but an old token, from this
+// browser or any other, still works.
+func (s *Store) ChangePassword(ctx context.Context, userID, newHash string, newTokenHash []byte, expiresAt time.Time) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("beginning transaction: %w", err)
@@ -198,9 +199,13 @@ func (s *Store) ChangePassword(ctx context.Context, userID, newHash string, keep
 	if _, err := tx.Exec(ctx, "UPDATE users SET password_hash = $2 WHERE id = $1", userID, newHash); err != nil {
 		return fmt.Errorf("updating password: %w", err)
 	}
+	if _, err := tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1", userID); err != nil {
+		return fmt.Errorf("ending sessions: %w", err)
+	}
 	if _, err := tx.Exec(ctx,
-		"DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", userID, keepSession); err != nil {
-		return fmt.Errorf("ending other sessions: %w", err)
+		"INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)",
+		newTokenHash, userID, expiresAt); err != nil {
+		return fmt.Errorf("starting the new session: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("committing password change: %w", err)

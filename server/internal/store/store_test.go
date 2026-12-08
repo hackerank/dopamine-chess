@@ -169,7 +169,9 @@ func TestRenameUser(t *testing.T) {
 	}
 }
 
-func TestChangePasswordEndsOtherSessions(t *testing.T) {
+// Security review L2: a password change ends every session of the user,
+// the current one included, and starts one fresh session in its place.
+func TestChangePasswordReplacesAllSessions(t *testing.T) {
 	ctx := context.Background()
 	s, pool := newStore(t)
 	magnus := mustCreate(t, s, "Magnus", magnusEmail)
@@ -184,7 +186,7 @@ func TestChangePasswordEndsOtherSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := s.ChangePassword(ctx, magnus.ID, "new-hash", []byte("laptop")); err != nil {
+	if err := s.ChangePassword(ctx, magnus.ID, "new-hash", []byte("fresh"), later); err != nil {
 		t.Fatal(err)
 	}
 
@@ -200,7 +202,7 @@ func TestChangePasswordEndsOtherSessions(t *testing.T) {
 		}
 		left = append(left, string(h))
 	}
-	if len(left) != 2 || left[0] != "hikaru" || left[1] != "laptop" {
-		t.Errorf("sessions left = %v, want [hikaru laptop]: only Magnus's other sessions end", left)
+	if len(left) != 2 || left[0] != "fresh" || left[1] != "hikaru" {
+		t.Errorf("sessions left = %v, want [fresh hikaru]: all of Magnus's old ones end, one new one starts", left)
 	}
 }

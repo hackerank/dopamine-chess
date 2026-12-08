@@ -240,7 +240,8 @@ func (a *api) rename(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// changePassword needs the current password, then ends every other session.
+// changePassword needs the current password, then ends every session and
+// gives this browser a fresh one.
 // Wrong guesses count against the account's log-in limit, so a stolen session
 // cannot be used to brute-force the password.
 func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
@@ -297,10 +298,18 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, "hashing password", hashErr)
 		return
 	}
-	if err := a.store.ChangePassword(r.Context(), s.user.ID, newHash, s.tokenHash); err != nil {
+	// A fresh token for this browser: every older token, including the one
+	// this request came with, stops working (security review L2).
+	token, tokenHash, err := auth.NewSessionToken()
+	if err != nil {
+		a.fail(w, r, "creating session token", err)
+		return
+	}
+	if err := a.store.ChangePassword(r.Context(), s.user.ID, newHash, tokenHash, time.Now().Add(sessionLifetime)); err != nil {
 		a.fail(w, r, "changing password", err)
 		return
 	}
+	a.setSessionCookie(w, token)
 	w.WriteHeader(http.StatusNoContent)
 }
 
