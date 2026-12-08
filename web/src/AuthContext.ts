@@ -2,8 +2,12 @@ import { createContext, useContext } from 'react'
 import type { User } from './api.ts'
 
 export interface AuthState {
-  /** undefined while the first GET /api/me is in flight; null when logged out. */
+  /** undefined until the server has answered; null when logged out. */
   user: User | null | undefined
+  /** Set when GET /api/me got no usable answer: we cannot tell who you are. */
+  error: string | null
+  /** Ask the server again after an error. */
+  retry: () => void
   setUser: (user: User | null) => void
   logOut: () => Promise<void>
 }
