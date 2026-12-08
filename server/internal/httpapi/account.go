@@ -63,13 +63,11 @@ func toMe(u store.User) meResponse {
 
 // signup creates an account with a generated handle and logs it in.
 func (a *api) signup(w http.ResponseWriter, r *http.Request) {
-	ip := a.clientIP(r)
-	if a.tooMany(w, a.limits.SignupPerIP, ip) {
-		return
-	}
 	// Every attempt counts, so the 409 for a taken email cannot be used to
 	// test thousands of addresses quickly.
-	a.limits.SignupPerIP.Add(ip)
+	if !a.take(w, a.limits.SignupPerIP, a.clientIP(r)) {
+		return
+	}
 
 	var req credentialsRequest
 	if !a.decode(w, r, &req) {
@@ -140,7 +138,14 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	if idErr == nil {
 		idKey = identifierKey(id)
 	}
-	if a.tooMany(w, a.limits.LoginPerIP, ip) || (idKey != "" && a.tooMany(w, a.limits.LoginPerIdentifier, idKey)) {
+	// Count the attempt before checking the password, in one step per limit,
+	// so simultaneous guesses cannot slip past (see ratelimit.Take). A
+	// successful log-in gives its attempts back below.
+	if !a.take(w, a.limits.LoginPerIP, ip) {
+		return
+	}
+	if idKey != "" && !a.take(w, a.limits.LoginPerIdentifier, idKey) {
+		a.limits.LoginPerIP.Undo(ip)
 		return
 	}
 
@@ -171,16 +176,16 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !match {
-		// No identifier or password goes into the log: both are personal data.
-		a.limits.LoginPerIP.Add(ip)
-		if idKey != "" {
-			a.limits.LoginPerIdentifier.Add(idKey)
-		}
+		// Already counted above. No identifier or password goes into the log:
+		// both are personal data.
 		writeError(w, http.StatusUnauthorized, msgWrongCredentials)
 		return
 	}
 
-	a.limits.LoginPerIdentifier.Reset(idKey) // the count is of failures in a row
+	// The limits count failures: give this attempt back, and start the
+	// account's count again (the limit is on failures in a row).
+	a.limits.LoginPerIdentifier.Reset(idKey)
+	a.limits.LoginPerIP.Undo(ip)
 	if a.startSession(w, r, user.ID) {
 		a.writeJSON(w, http.StatusOK, toMe(user))
 	}
@@ -231,13 +236,6 @@ func (a *api) rename(w http.ResponseWriter, r *http.Request) {
 // cannot be used to brute-force the password.
 func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 	s, _ := sessionFrom(r.Context())
-	keys := accountKeys(s.user)
-	for _, key := range keys {
-		if a.tooMany(w, a.limits.LoginPerIdentifier, key) {
-			return
-		}
-	}
-
 	var req passwordRequest
 	if !a.decode(w, r, &req) {
 		return
@@ -245,6 +243,18 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 	if err := auth.ValidatePassword(req.NewPassword); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+
+	// This is a password guess like a log-in: count it against every way the
+	// account can log in, before checking.
+	keys := accountKeys(s.user)
+	for i, key := range keys {
+		if !a.take(w, a.limits.LoginPerIdentifier, key) {
+			for _, taken := range keys[:i] {
+				a.limits.LoginPerIdentifier.Undo(taken)
+			}
+			return
+		}
 	}
 
 	hash, err := a.store.PasswordHash(r.Context(), s.user.ID)
@@ -258,10 +268,7 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		for _, key := range keys {
-			a.limits.LoginPerIdentifier.Add(key)
-		}
-		writeError(w, http.StatusForbidden, msgWrongCurrent)
+		writeError(w, http.StatusForbidden, msgWrongCurrent) // already counted
 		return
 	}
 	for _, key := range keys {
@@ -318,16 +325,17 @@ func accountKeys(u store.User) []string {
 	return keys
 }
 
-// tooMany answers 429 with Retry-After when key has used up l's limit.
-func (a *api) tooMany(w http.ResponseWriter, l *ratelimit.Limiter, key string) bool {
-	blocked, wait := l.Blocked(key)
-	if !blocked {
-		return false
+// take records an attempt against l for key, or answers 429 with Retry-After
+// and reports false when the limit is reached.
+func (a *api) take(w http.ResponseWriter, l *ratelimit.Limiter, key string) bool {
+	ok, wait := l.Take(key)
+	if ok {
+		return true
 	}
 	seconds := max(1, int(math.Ceil(wait.Seconds())))
 	w.Header().Set("Retry-After", strconv.Itoa(seconds))
 	writeError(w, http.StatusTooManyRequests, "Too many attempts. Try again in "+humanWait(seconds)+".")
-	return true
+	return false
 }
 
 func humanWait(seconds int) string {

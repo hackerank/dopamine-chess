@@ -28,31 +28,41 @@ func New(limit int, window time.Duration) *Limiter {
 	return &Limiter{limit: limit, window: window, now: time.Now, events: map[string][]time.Time{}}
 }
 
-// Blocked reports whether key has used up its limit, and if so how long until
-// its oldest event leaves the window (the value for a Retry-After header).
-func (l *Limiter) Blocked(key string) (bool, time.Duration) {
+// Take records one attempt for key if the limit allows it, all under one
+// lock. It returns false, and how long until a slot frees up (the value for a
+// Retry-After header), when the limit is already reached; a refused attempt is
+// not recorded.
+//
+// Checking and recording must be one step: with a separate "is it blocked?"
+// and "count it", a burst of simultaneous requests all pass the check before
+// any of them is counted.
+func (l *Limiter) Take(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	now := l.now()
 	recent := l.recent(key, now)
-	if len(recent) < l.limit {
-		return false, 0
+	if len(recent) >= l.limit {
+		return false, recent[0].Add(l.window).Sub(now)
 	}
-	return true, recent[0].Add(l.window).Sub(now)
+	l.events[key] = append(recent, now)
+	return true, 0
 }
 
-// Add records one event for key.
-func (l *Limiter) Add(key string) {
+// Undo gives back the most recent attempt for key, for an attempt that turned
+// out not to count (a successful log-in against a limit on failures).
+func (l *Limiter) Undo(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	now := l.now()
-	recent := append(l.recent(key, now), now)
-	if len(recent) > l.limit {
-		recent = recent[len(recent)-l.limit:]
+	events := l.events[key]
+	switch len(events) {
+	case 0:
+	case 1:
+		delete(l.events, key)
+	default:
+		l.events[key] = events[:len(events)-1]
 	}
-	l.events[key] = recent
 }
 
 // Reset forgets every event for key.

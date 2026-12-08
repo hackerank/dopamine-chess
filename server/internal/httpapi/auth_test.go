@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -555,4 +556,34 @@ func mustURL(t *testing.T, raw string) *url.URL {
 		t.Fatal(err)
 	}
 	return u
+}
+
+// Security review M1: 40 wrong passwords sent at the same moment used to get
+// 17 guesses past a limit of 10, because each request checked the limit
+// before any of them had been counted.
+func TestSimultaneousGuessesStillStopAtTen(t *testing.T) {
+	t.Parallel()
+	s := newAuthServer(t)
+	expect(t, s.browser(t, "203.0.113.40").signup("magnus@example.com", "", goodPassword), http.StatusCreated)
+
+	statuses := make(chan int, 40)
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			b := s.browser(t, fmt.Sprintf("198.18.0.%d", i+1))
+			statuses <- b.login("magnus@example.com", "", fmt.Sprintf("guess %d", i)).status
+		}()
+	}
+	wg.Wait()
+	close(statuses)
+
+	counts := map[int]int{}
+	for status := range statuses {
+		counts[status]++
+	}
+	if counts[http.StatusUnauthorized] != 10 || counts[http.StatusTooManyRequests] != 30 {
+		t.Errorf("got %v, want exactly 10 × 401 (guesses checked) and 30 × 429", counts)
+	}
 }
