@@ -46,10 +46,13 @@ curl -s localhost:8080/api/position -H 'Origin: http://localhost:8080' \
 
 Accounts: an identifier is an email (anything with `@`) or a mobile number, normalised to
 E.164 with `countryCode` (default `+91`) unless typed with its own `+`. Formats are checked,
-ownership is not (no verification yet). Passwords are stored as argon2id hashes; the
-`dc_session` cookie holds a random token whose SHA-256 is all the database keeps. Failed
-log-ins are limited to 10 per identifier and 50 per IP every 15 minutes, sign-ups to 10 per
-IP per hour (429 with `Retry-After`).
+ownership is not (no verification yet). Passwords are stored as argon2id hashes; the session
+cookie (`__Host-dc_session` over https, `dc_session` on local http) holds a random token whose
+SHA-256 is all the database keeps. Failed log-ins are limited to 10 per identifier and 50 per IP
+every 15 minutes, sign-ups to 10 per IP per hour (429 with `Retry-After`). At most 4 argon2id
+jobs run at once; a request that waits more than 5 s gets 503. Every response carries a
+same-origin Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, and
+HSTS over https. See [docs/security-review-day-03.md](docs/security-review-day-03.md).
 
 ## Configuration
 
@@ -59,6 +62,7 @@ IP per hour (429 with `Retry-After`).
 | `APP_ORIGIN` | yes | Comma-separated origins allowed to send state-changing requests, e.g. `https://chess.example.com` |
 | `COOKIE_SECURE` | no | Defaults to `true`; set `false` only for local http |
 | `PORT` | no | Defaults to `8080`; Railway sets it |
+| `GOMEMLIMIT` | no | Go runtime memory target, e.g. `350MiB` on a small instance: makes garbage collection run sooner |
 
 On Railway, `RAILWAY_ENVIRONMENT_ID` (set by Railway) makes the server read the client IP
 from `X-Real-IP`, which Railway's edge sets; elsewhere it uses the socket address.

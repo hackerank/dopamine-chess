@@ -14,12 +14,12 @@ Railway Postgres behind it.
 - `server/` Go module `github.com/hackerank/dopamine-chess/server`
   - `cmd/server/` entry point; `internal/config` env vars; `internal/httpapi` routes + handlers;
     `internal/auth` identifiers, handles, argon2id passwords, session tokens (pure functions);
-    `internal/store` all account SQL (parameterised only); `internal/ratelimit` in-memory limits;
+    `internal/store` all account SQL (parameterised only); `internal/ratelimit`, `internal/workgate` limits;
     `internal/db` migrations (`migrations/NNNN_name.sql`, applied at startup); `internal/testdb` per-test schemas;
     `internal/rules` the only place chess rules live (wraps `corentings/chess/v2`; no library types exported);
     `internal/webui` embedded web build (`dist/` is copied in by `make build`, only `.gitkeep` is committed)
 - `web/` Vite + React + TypeScript app (routes `/`, `/login`, `/signup`, `/settings`); pieces in `web/public/pieces/`
-- `prompts/` the brief for each day; `docs/` design notes
+- `prompts/` the brief for each day; `docs/` design notes and security reviews
 - `Dockerfile`, `Makefile`, `.github/workflows/ci.yml`
 
 ## Commands

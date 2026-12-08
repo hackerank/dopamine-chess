@@ -1,0 +1,69 @@
+<!doctype html>
+<!--
+  A pretend attacker's page for the Day 3 security demo. Serve it from a
+  different origin than the app, for example:
+
+    python3 -m http.server 9000 -d docs/demo
+    open http://localhost:9000/cross-site.html
+
+  Log in to Dopamine Chess at http://localhost:8080 first, in the same browser.
+  Each button tries to act as you from this other site. All of them must fail.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Totally innocent page</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; line-height: 1.5; }
+      button { font: inherit; padding: 0.4rem 0.9rem; margin: 0.25rem 0; }
+      pre { background: #f3f3f3; padding: 0.75rem; white-space: pre-wrap; }
+      iframe { width: 100%; height: 12rem; border: 2px dashed #c00; }
+    </style>
+  </head>
+  <body>
+    <h1>Win a free chess set!</h1>
+    <p>This page is on another origin. It tries three things against Dopamine Chess.</p>
+
+    <h2>1. A hidden form post (the classic CSRF)</h2>
+    <p>
+      Forms can only send form-encoded data, and the browser attaches this page's origin. The
+      server answers 403 "Requests must be sent as JSON." The response opens in a new tab.
+    </p>
+    <form method="POST" action="http://localhost:8080/api/auth/logout" target="_blank">
+      <input type="hidden" name="anything" value="1" />
+      <button type="submit">Log the victim out (form)</button>
+    </form>
+
+    <h2>2. A JSON fetch with the victim's cookie</h2>
+    <p>
+      A cross-origin JSON request needs a CORS preflight, which our server never approves, so the
+      browser refuses to send it. If it were sent, the Origin check would answer 403 anyway.
+    </p>
+    <button id="fetch">Change the victim's handle (fetch)</button>
+    <pre id="fetch-result">Not tried yet.</pre>
+
+    <h2>3. Framing the settings page (clickjacking)</h2>
+    <p>
+      Our pages send <code>frame-ancestors 'none'</code> and <code>X-Frame-Options: DENY</code>,
+      so the browser refuses to show them inside this frame.
+    </p>
+    <iframe src="http://localhost:8080/settings" title="Framed settings page"></iframe>
+
+    <script>
+      document.getElementById('fetch').addEventListener('click', async () => {
+        const out = document.getElementById('fetch-result')
+        try {
+          const res = await fetch('http://localhost:8080/api/me', {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ handle: 'Pwned' }),
+          })
+          out.textContent = `The browser sent it and the server answered ${res.status}: ${await res.text()}`
+        } catch (err) {
+          out.textContent = `Blocked by the browser before it was sent (CORS): ${err}`
+        }
+      })
+    </script>
+  </body>
+</html>
