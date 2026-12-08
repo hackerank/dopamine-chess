@@ -72,7 +72,8 @@ func DefaultLimits() Limits {
 }
 
 // NewHandler returns the server's root handler: all routes plus, from the
-// outside in, request logging, the cross-site check and session loading.
+// outside in, request logging, security headers, the cross-site check and
+// session loading.
 func NewHandler(d Deps) http.Handler {
 	a := &api{
 		logger:       d.Logger,
@@ -127,5 +128,6 @@ func NewHandler(d Deps) http.Handler {
 	var h http.Handler = mux
 	h = a.loadSession(h)
 	h = sameOriginJSON(d.AllowedOrigins, h) // reject cross-site requests before any database work
+	h = securityHeaders(d.CookieSecure, h)  // on every response, refusals included
 	return logRequests(d.Logger, h)
 }
