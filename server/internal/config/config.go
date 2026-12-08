@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 )
@@ -10,8 +11,8 @@ import (
 type Config struct {
 	// Port is the TCP port to listen on (PORT, default 8080).
 	Port string
-	// DatabaseURL is the Postgres connection string (DATABASE_URL).
-	// Empty means no database is configured. Never log this value.
+	// DatabaseURL is the Postgres connection string (DATABASE_URL, required).
+	// Never log this value.
 	DatabaseURL string
 	// Commit is the deployed git commit (RAILWAY_GIT_COMMIT_SHA, default "dev").
 	Commit string
@@ -29,6 +30,10 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if cfg.Commit == "" {
 		cfg.Commit = "dev"
+	}
+
+	if cfg.DatabaseURL == "" {
+		return Config{}, errors.New("DATABASE_URL is required (locally: cp .env.example .env, then make db-up)")
 	}
 
 	n, err := strconv.Atoi(cfg.Port)

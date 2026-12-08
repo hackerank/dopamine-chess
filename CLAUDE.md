@@ -13,6 +13,7 @@ Railway Postgres behind it.
 ## Layout
 - `server/` Go module `github.com/hackerank/dopamine-chess/server`
   - `cmd/server/` entry point; `internal/config` env vars; `internal/httpapi` routes + handlers;
+    `internal/db` migrations (`migrations/NNNN_name.sql`, applied at startup); `internal/testdb` per-test schemas;
     `internal/rules` the only place chess rules live (wraps `corentings/chess/v2`; no library types exported);
     `internal/webui` embedded web build (`dist/` is copied in by `make build`, only `.gitkeep` is committed)
 - `web/` Vite + React + TypeScript app; piece SVGs in `web/public/pieces/`
@@ -20,8 +21,8 @@ Railway Postgres behind it.
 - `Dockerfile`, `Makefile`, `.github/workflows/ci.yml`
 
 ## Commands
-- `make db-up` / `make db-down`: local Postgres in Docker on 127.0.0.1:5434
-- `make run`: run the server (reads `.env`); `make test`: Go tests
+- `make db-up` / `make db-down`: local Postgres in Docker on 127.0.0.1:5434 (dev + `_test` databases); `make psql`
+- `make run`: run the server (reads `.env`; `DATABASE_URL` is required); `make test`: Go tests, integration included
 - `make build`: build web, copy into the server, build `bin/server`
 - `cd web && npm run dev`: Vite dev server, proxies `/api` and `/healthz` to :8080
 - `cd web && npm run typecheck && npm run lint && npm run build`

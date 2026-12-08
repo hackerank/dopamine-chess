@@ -10,10 +10,11 @@ func TestLoad(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name: "defaults when nothing is set",
-			env:  map[string]string{},
-			want: Config{Port: "8080", Commit: "dev"},
+			name: "defaults for everything but the database",
+			env:  map[string]string{"DATABASE_URL": "postgres://u:p@localhost:5432/db"},
+			want: Config{Port: "8080", DatabaseURL: "postgres://u:p@localhost:5432/db", Commit: "dev"},
 		},
+		{name: "DATABASE_URL is required", env: map[string]string{}, wantErr: true},
 		{
 			name: "values from the environment",
 			env: map[string]string{
@@ -23,9 +24,9 @@ func TestLoad(t *testing.T) {
 			},
 			want: Config{Port: "3000", DatabaseURL: "postgres://u:p@localhost:5432/db", Commit: "abc123"},
 		},
-		{name: "non-numeric port", env: map[string]string{"PORT": "http"}, wantErr: true},
-		{name: "port out of range", env: map[string]string{"PORT": "70000"}, wantErr: true},
-		{name: "port zero", env: map[string]string{"PORT": "0"}, wantErr: true},
+		{name: "non-numeric port", env: map[string]string{"PORT": "http", "DATABASE_URL": "postgres://x"}, wantErr: true},
+		{name: "port out of range", env: map[string]string{"PORT": "70000", "DATABASE_URL": "postgres://x"}, wantErr: true},
+		{name: "port zero", env: map[string]string{"PORT": "0", "DATABASE_URL": "postgres://x"}, wantErr: true},
 	}
 
 	for _, tt := range tests {

@@ -9,8 +9,9 @@ Requirements: Go 1.26, Node 26, Docker, make.
 
 ```sh
 cp .env.example .env      # then edit values; .env is git-ignored
-make db-up                # local Postgres on 127.0.0.1:5434
-make run                  # server on http://localhost:8080
+make db-up                # local Postgres on 127.0.0.1:5434 (dev and test databases)
+make run                  # server on http://localhost:8080; applies migrations first
+make test                 # Go tests, including integration tests against the test database
 cd web && npm install && npm run dev   # board on http://localhost:5173
 ```
 
@@ -18,7 +19,7 @@ cd web && npm install && npm run dev   # board on http://localhost:5173
 
 | Method and path | Purpose |
 |---|---|
-| `GET /healthz` | `{"status", "db"}`: 200, or 503 when the database is configured but unreachable |
+| `GET /healthz` | `{"status", "db"}`: 200, or 503 when the database is unreachable |
 | `GET /api/version` | `{"commit"}`: the deployed git commit, or `"dev"` |
 | `POST /api/position` | Replays `{"moves": ["e2e4", "e7e5"]}` (UCI, at most 600, body up to 16 KB) |
 
@@ -33,12 +34,19 @@ oversized body gives 413.
 curl -s localhost:8080/api/position -H 'Content-Type: application/json' -d '{"moves": ["e2e4", "e7e5"]}'
 ```
 
+## Database
+
+`DATABASE_URL` is required. At startup the server applies any pending migration from
+`server/internal/db/migrations/` (numbered `.sql` files compiled into the binary), each in
+its own transaction under a Postgres advisory lock; if one fails, the server exits instead
+of serving. Applied migrations are recorded in `schema_migrations`.
+
 ## Production build
 
 ```sh
 make build && ./bin/server              # one binary with the web app embedded
 docker build -t dopamine-chess .        # or one image: node → go → distroless
-docker run --rm -p 8080:8080 dopamine-chess
+docker run --rm -p 8080:8080 -e DATABASE_URL dopamine-chess   # DATABASE_URL from your shell
 ```
 
 ## Deployment

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hackerank/dopamine-chess/server/internal/config"
+	"github.com/hackerank/dopamine-chess/server/internal/db"
 	"github.com/hackerank/dopamine-chess/server/internal/httpapi"
 	"github.com/hackerank/dopamine-chess/server/internal/webui"
 )
@@ -43,24 +44,24 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// The database is optional locally. pgxpool.New does not connect yet, so
-	// the server starts even while Postgres is down; /healthz reports it.
-	var db httpapi.Pinger
-	if cfg.DatabaseURL != "" {
-		pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
-		if err != nil {
-			// Deliberately not wrapping err: a parse error could echo parts of the URL.
-			return errors.New("DATABASE_URL is set but is not a valid Postgres connection string")
-		}
-		defer pool.Close()
-		db = pool
+	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		// Deliberately not wrapping err: a parse error could echo parts of the URL.
+		return errors.New("DATABASE_URL is not a valid Postgres connection string")
+	}
+	defer pool.Close()
+
+	// Bring the schema up to date before serving anything. If this fails the
+	// process exits, so a deploy with a broken migration never takes traffic.
+	if err := prepareDatabase(ctx, pool, logger); err != nil {
+		return err
 	}
 
 	srv := &http.Server{
 		Addr: net.JoinHostPort("0.0.0.0", cfg.Port),
 		Handler: httpapi.NewHandler(httpapi.Deps{
 			Logger: logger,
-			DB:     db,
+			DB:     pool,
 			Commit: cfg.Commit,
 			Web:    webui.Handler(webui.Dist()),
 		}),
@@ -76,7 +77,6 @@ func run(logger *slog.Logger) error {
 		logger.Info("server listening",
 			"addr", srv.Addr,
 			"commit", cfg.Commit,
-			"database_configured", db != nil,
 		)
 		errCh <- srv.ListenAndServe()
 	}()
@@ -97,5 +97,24 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("graceful shutdown: %w", err)
 	}
 	logger.Info("server stopped cleanly")
+	return nil
+}
+
+// startupTimeout bounds the first connection to the database.
+const startupTimeout = 5 * time.Second
+
+// prepareDatabase checks that Postgres answers, then applies pending migrations.
+func prepareDatabase(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
+	pingCtx, cancel := context.WithTimeout(ctx, startupTimeout)
+	defer cancel()
+	if err := pool.Ping(pingCtx); err != nil {
+		return fmt.Errorf("connecting to the database: %w", err)
+	}
+
+	applied, err := db.Migrate(ctx, pool, db.Migrations(), logger)
+	if err != nil {
+		return fmt.Errorf("migrating the database: %w", err)
+	}
+	logger.Info("database ready", "migrations_applied", len(applied))
 	return nil
 }

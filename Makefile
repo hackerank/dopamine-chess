@@ -12,7 +12,7 @@ PG_PORT      := 5434
 # go:embed can only read inside its own package, so the web build is copied here.
 WEBUI_DIST   := server/internal/webui/dist
 
-.PHONY: db-up db-down run test build
+.PHONY: db-up db-down psql run test build
 
 ## db-up: start local Postgres in Docker on 127.0.0.1:$(PG_PORT) and wait until it accepts connections
 db-up:
@@ -28,18 +28,26 @@ db-up:
 			$(PG_IMAGE) >/dev/null
 	@echo "waiting for $(PG_CONTAINER)..."
 	@until docker exec $(PG_CONTAINER) pg_isready -q -U "$(POSTGRES_USER)" -d "$(POSTGRES_DB)"; do sleep 1; done
-	@echo "$(PG_CONTAINER) is ready on 127.0.0.1:$(PG_PORT)"
+	@# Integration tests get their own database, created once.
+	@docker exec $(PG_CONTAINER) psql -q -U "$(POSTGRES_USER)" -d "$(POSTGRES_DB)" -tAc \
+		"SELECT 1 FROM pg_database WHERE datname = '$(POSTGRES_DB)_test'" | grep -q 1 || \
+		docker exec $(PG_CONTAINER) createdb -U "$(POSTGRES_USER)" "$(POSTGRES_DB)_test"
+	@echo "$(PG_CONTAINER) is ready on 127.0.0.1:$(PG_PORT) (databases $(POSTGRES_DB), $(POSTGRES_DB)_test)"
 
 ## db-down: remove the Postgres container (the data volume is kept)
 db-down:
 	@docker rm -f $(PG_CONTAINER) >/dev/null 2>&1 || true
 	@echo "$(PG_CONTAINER) removed (volume $(PG_VOLUME) kept)"
 
+## psql: open psql on the dev database
+psql:
+	docker exec -it $(PG_CONTAINER) psql -U "$(POSTGRES_USER)" -d "$(POSTGRES_DB)"
+
 ## run: run the server with settings from .env
 run:
 	cd server && go run ./cmd/server
 
-## test: vet and test the Go server
+## test: vet and test the Go server; integration tests use TEST_DATABASE_URL from .env
 test:
 	cd server && go vet ./... && go test ./...
 
