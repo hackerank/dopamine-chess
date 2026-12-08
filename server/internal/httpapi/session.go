@@ -12,10 +12,18 @@ import (
 	"github.com/hackerank/dopamine-chess/server/internal/store"
 )
 
-const (
-	sessionCookie   = "dc_session"
-	sessionLifetime = 30 * 24 * time.Hour // fixed from log-in; no renewal
-)
+const sessionLifetime = 30 * 24 * time.Hour // fixed from log-in; no renewal
+
+// sessionCookieName is "__Host-dc_session" over https and "dc_session" on
+// local http. Browsers only accept a __Host- cookie that is Secure, has
+// Path=/ and no Domain, so no other subdomain can plant or override it
+// (security review I2). The prefix needs Secure, so plain http cannot use it.
+func sessionCookieName(secure bool) string {
+	if secure {
+		return "__Host-dc_session"
+	}
+	return "dc_session"
+}
 
 type sessionKey struct{}
 
@@ -35,7 +43,7 @@ func sessionFrom(ctx context.Context) (session, bool) {
 // means "not logged in"; only a database failure is an error.
 func (a *api) loadSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(sessionCookie)
+		cookie, err := r.Cookie(sessionCookieName(a.cookieSecure))
 		if err != nil || a.store == nil {
 			next.ServeHTTP(w, r)
 			return
@@ -75,7 +83,7 @@ func (a *api) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 // forms and fetches from sending it, and Secure keeps it off plain http.
 func (a *api) setSessionCookie(w http.ResponseWriter, token string) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
+		Name:     sessionCookieName(a.cookieSecure),
 		Value:    token,
 		Path:     "/",
 		MaxAge:   int(sessionLifetime.Seconds()),
@@ -87,7 +95,7 @@ func (a *api) setSessionCookie(w http.ResponseWriter, token string) {
 
 func (a *api) clearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
+		Name:     sessionCookieName(a.cookieSecure),
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1, // sent as Max-Age=0: delete now

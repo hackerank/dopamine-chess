@@ -192,7 +192,15 @@ func TestSessionCookieFlags(t *testing.T) {
 			expect(t, r, http.StatusCreated)
 
 			cookie := r.header.Get("Set-Cookie")
-			for _, part := range []string{"dc_session=", "Path=/", "Max-Age=2592000", "HttpOnly", "SameSite=Lax"} {
+			// Security review I2: over https the cookie gets the __Host- prefix.
+			name := "dc_session="
+			if secure {
+				name = "__Host-dc_session="
+			}
+			if !strings.HasPrefix(cookie, name) {
+				t.Errorf("Set-Cookie %q should start with %q", cookie, name)
+			}
+			for _, part := range []string{"Path=/", "Max-Age=2592000", "HttpOnly", "SameSite=Lax"} {
 				if !strings.Contains(cookie, part) {
 					t.Errorf("Set-Cookie %q lacks %q", cookie, part)
 				}
@@ -649,4 +657,26 @@ func TestLoginAgainReplacesThisBrowsersSession(t *testing.T) {
 	stale.http.Jar.SetCookies(mustURL(t, s.url), first)
 	expect(t, stale.me(), http.StatusUnauthorized)
 	expect(t, b.me(), http.StatusOK)
+}
+
+// The __Host- cookie set over https is also the one read back.
+func TestSecureCookieRoundTrip(t *testing.T) {
+	t.Parallel()
+	s := newAuthServer(t, func(d *Deps) { d.CookieSecure = true })
+	r := s.browser(t, "203.0.113.46").signup("magnus@example.com", "", goodPassword)
+	expect(t, r, http.StatusCreated)
+	nameValue, _, _ := strings.Cut(r.header.Get("Set-Cookie"), ";")
+
+	// The cookie jar will not send a Secure cookie over the test's plain http,
+	// so send it by hand, as a browser would over https.
+	req, _ := http.NewRequest("GET", s.url+"/api/me", nil)
+	req.Header.Set("Cookie", nameValue)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("GET /api/me with %q = %d, want 200", strings.SplitN(nameValue, "=", 2)[0], res.StatusCode)
+	}
 }
