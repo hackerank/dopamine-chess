@@ -97,6 +97,8 @@ func run(logger *slog.Logger) error {
 			"allowed_origins", cfg.AllowedOrigins,
 			"cookie_secure", cfg.CookieSecure,
 			"trust_real_ip", cfg.TrustRealIP,
+			"bots_enabled", cfg.BotsEnabled, // the key itself is never logged
+			"bot_model", cfg.BotModel,
 		)
 		errCh <- srv.ListenAndServe()
 	}()

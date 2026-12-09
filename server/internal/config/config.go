@@ -26,6 +26,14 @@ type Config struct {
 	// TrustRealIP: read the client IP from X-Real-IP. Only true on Railway
 	// (RAILWAY_ENVIRONMENT_ID is set), whose edge sets that header.
 	TrustRealIP bool
+	// BotsEnabled (BOTS_ENABLED, default false) is the kill switch: while
+	// false, bots play random legal moves and never call the API.
+	BotsEnabled bool
+	// AnthropicAPIKey (ANTHROPIC_API_KEY) is required while BotsEnabled.
+	// Never log this value; it never leaves the server.
+	AnthropicAPIKey string
+	// BotModel (BOT_MODEL, default claude-haiku-5-5) is the model bots ask.
+	BotModel string
 }
 
 // Load builds a Config using getenv (pass os.Getenv; tests pass a fake).
@@ -64,6 +72,30 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.CookieSecure = false // local http only: browsers drop Secure cookies over http
 	default:
 		return Config{}, fmt.Errorf("COOKIE_SECURE must be true or false, got %q", v)
+	}
+
+	switch v := getenv("BOTS_ENABLED"); v {
+	case "", "false":
+		cfg.BotsEnabled = false // the safe default: no API calls, no spend
+	case "true":
+		cfg.BotsEnabled = true
+	default:
+		return Config{}, fmt.Errorf("BOTS_ENABLED must be true or false, got %q", v)
+	}
+
+	cfg.BotModel = getenv("BOT_MODEL")
+	if cfg.BotModel == "" {
+		cfg.BotModel = "claude-haiku-5-5"
+	}
+
+	// The key is read only when it will be used, so a server with bots off
+	// never holds it.
+	if cfg.BotsEnabled {
+		cfg.AnthropicAPIKey = getenv("ANTHROPIC_API_KEY")
+		if cfg.AnthropicAPIKey == "" {
+			return Config{}, errors.New("BOTS_ENABLED is true, so ANTHROPIC_API_KEY is required " +
+				"(or set BOTS_ENABLED=false: bots then play random legal moves without the API)")
+		}
 	}
 
 	return cfg, nil

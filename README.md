@@ -62,6 +62,9 @@ HSTS over https. See [docs/security-review-day-03.md](docs/security-review-day-0
 | `APP_ORIGIN` | yes | Comma-separated origins allowed to send state-changing requests, e.g. `https://chess.example.com` |
 | `COOKIE_SECURE` | no | Defaults to `true`; set `false` only for local http |
 | `PORT` | no | Defaults to `8080`; Railway sets it |
+| `BOTS_ENABLED` | no | Kill switch, default `false`: bots play random legal moves and never call the API |
+| `ANTHROPIC_API_KEY` | when `BOTS_ENABLED=true` | Used only by the server; never logged, never sent to the browser |
+| `BOT_MODEL` | no | Defaults to `claude-haiku-5-5`; must accept a forced `tool_choice` (Claude Opus 5.5, Sonnet 5.5 and Fable do not, so they would play fallback moves) |
 | `GOMEMLIMIT` | no | Go runtime memory target, e.g. `350MiB` on a small instance: makes garbage collection run sooner |
 
 On Railway, `RAILWAY_ENVIRONMENT_ID` (set by Railway) makes the server read the client IP

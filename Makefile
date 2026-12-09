@@ -12,7 +12,7 @@ PG_PORT      := 5434
 # go:embed can only read inside its own package, so the web build is copied here.
 WEBUI_DIST   := server/internal/webui/dist
 
-.PHONY: db-up db-down psql run test build
+.PHONY: db-up db-down psql run test build botdemo
 
 ## db-up: start local Postgres in Docker on 127.0.0.1:$(PG_PORT) and wait until it accepts connections
 db-up:
@@ -46,6 +46,10 @@ psql:
 ## run: run the server with settings from .env
 run:
 	cd server && go run ./cmd/server
+
+## botdemo: ask the real bot for one move (needs ANTHROPIC_API_KEY in .env); ARGS='-style=coach'
+botdemo:
+	cd server && go run ./cmd/botdemo $(ARGS)
 
 ## test: vet and test the Go server; integration tests use TEST_DATABASE_URL from .env
 test:
