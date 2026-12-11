@@ -1,7 +1,8 @@
-// Package bots asks a language model for chess moves and treats every answer
-// as untrusted input: the model may only pick from the server's legal moves,
-// the answer is checked again with the rules package, and when anything goes
-// wrong a random legal move is played instead, so a game never stalls.
+// Package bots plays the computer's side of a game. A Chooser proposes a move
+// (the real one asks a chess engine); the Player treats that proposal as
+// untrusted input: it must be one of the rules package's legal moves, and when
+// anything goes wrong a random legal move is played instead, so a game never
+// stalls.
 package bots
 
 import (
@@ -9,47 +10,46 @@ import (
 	"errors"
 )
 
-// Style is a bot's personality.
-type Style string
+// Request asks for the bot's move in one game.
+type Request struct {
+	GameID string
+	Ply    int    // the move's index, from 0
+	Engine string // engine id, such as "stockfish"
+	Level  string // level id within that engine, such as "1320"
+	// Moves is the game so far in UCI, every one already accepted by the
+	// rules package. It is the only game data a Chooser ever sees.
+	Moves []string
+}
+
+// Chooser proposes a move. Implementations may be wrong: the Player checks
+// every answer. legal is the rules package's list for the position.
+type Chooser interface {
+	Choose(ctx context.Context, req Request, legal []string) (string, error)
+}
+
+// ChooserFunc turns a function into a Chooser: the fake used by tests.
+type ChooserFunc func(ctx context.Context, req Request, legal []string) (string, error)
+
+func (f ChooserFunc) Choose(ctx context.Context, req Request, legal []string) (string, error) {
+	return f(ctx, req, legal)
+}
+
+// PlayedBy records who chose a move.
+type PlayedBy string
 
 const (
-	StyleAttacker Style = "attacker"
-	StyleDefender Style = "defender"
-	StyleCoach    Style = "coach"
+	PlayedByBot      PlayedBy = "bot"
+	PlayedByFallback PlayedBy = "fallback"
 )
 
-// Prompt is everything one call to the model is built from. It holds server
-// data only: nothing a player typed ever reaches the model.
-type Prompt struct {
-	System     string
-	User       string
-	LegalMoves []string // UCI; the tool's enum
+// ErrGameOver: the position has no legal move to make.
+var ErrGameOver = errors.New("the game is over: there is no move to make")
+
+// Result is the move the bot played.
+type Result struct {
+	Move      string // UCI, always legal
+	PlayedBy  PlayedBy
+	LatencyMS int64
+	// Reason says why a fallback was played ("" for a bot move).
+	Reason string
 }
-
-// Answer is what one call returned. Token counts are filled in whenever the
-// API answered at all, even if the answer was unusable, because they are billed.
-type Answer struct {
-	Move         string
-	Remark       string
-	Model        string
-	InputTokens  int64
-	OutputTokens int64
-}
-
-// Client asks a model for one move, once. The real client calls the Messages
-// API; tests use ClientFunc fakes.
-type Client interface {
-	Ask(ctx context.Context, p Prompt) (Answer, error)
-}
-
-// ClientFunc turns a function into a Client: the fake used by tests.
-type ClientFunc func(ctx context.Context, p Prompt) (Answer, error)
-
-func (f ClientFunc) Ask(ctx context.Context, p Prompt) (Answer, error) { return f(ctx, p) }
-
-var (
-	// ErrRefusal: the model declined (stop_reason "refusal").
-	ErrRefusal = errors.New("the model declined to answer")
-	// ErrNoMove: the reply held no usable play_move call.
-	ErrNoMove = errors.New("the reply had no play_move call")
-)
