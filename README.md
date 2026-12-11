@@ -62,10 +62,28 @@ HSTS over https. See [docs/security-review-day-03.md](docs/security-review-day-0
 | `APP_ORIGIN` | yes | Comma-separated origins allowed to send state-changing requests, e.g. `https://chess.example.com` |
 | `COOKIE_SECURE` | no | Defaults to `true`; set `false` only for local http |
 | `PORT` | no | Defaults to `8080`; Railway sets it |
+| `ENGINES_ENABLED` | no | Defaults to `true`. Kill switch: `false` starts no new engine games, and running games get random legal moves |
+| `ENGINE_MAX_SEARCHES` | no | Defaults to `2` (1 to 16): the most engine searches running at once, across all engines |
+| `ENGINE_DIR` | no | Defaults to `/opt/engines`, where the image keeps the engines |
 | `GOMEMLIMIT` | no | Go runtime memory target, e.g. `350MiB` on a small instance: makes garbage collection run sooner |
 
 On Railway, `RAILWAY_ENVIRONMENT_ID` (set by Railway) makes the server read the client IP
 from `X-Real-IP`, which Railway's edge sets; elsewhere it uses the socket address.
+
+## Engines
+
+`internal/engine` runs each engine as a child process and speaks UCI to it over
+stdin and stdout: one process per engine setup (each Maia net is its own),
+started on first use, one search at a time each, stopped after 10 idle
+minutes. Every engine runs with one thread and a small hash, and every search
+has a deadline: past it the server sends `stop`, then kills the process and
+plays a random legal move recorded as a fallback. At startup each engine gets a
+quick check; one that fails is offline and the server starts anyway.
+
+```sh
+make docker-build
+docker run --rm --entrypoint arena dopamine-chess -white maia:1100 -black stockfish:1320
+```
 
 ## Database
 

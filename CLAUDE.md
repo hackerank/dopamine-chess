@@ -8,14 +8,14 @@ Railway Postgres behind it.
 - Go (stdlib `net/http`, `log/slog`) + `github.com/jackc/pgx/v5` + `github.com/corentings/chess/v2` (rules only, never an engine): small, explainable, one static binary.
 - React + TypeScript via the official Vite template, plus `react-router` for pages: typed UI, fast dev server.
 - Postgres 17 (Docker locally, Railway in production): one database we trust as the source of truth.
-- Multi-stage Dockerfile → distroless non-root image: small, no shell, nothing running as root.
+- Multi-stage Dockerfile → `debian:trixie-slim`, non-root, with five pinned, checksummed UCI engines (Stockfish, Maia and Leela on lc0, Arasan, GNU Chess): real opponents as child processes.
 
 ## Layout
 - `server/` Go module `github.com/hackerank/dopamine-chess/server`
-  - `cmd/server/` entry point; `internal/config` env vars; `internal/httpapi` routes + handlers;
+  - `cmd/server/` entry point; `cmd/arena` engine-vs-engine game; `internal/config` env vars; `internal/httpapi` routes + handlers;
     `internal/auth` identifiers, handles, argon2id passwords, session tokens (pure functions);
     `internal/store` all account SQL (parameterised only); `internal/ratelimit`, `internal/workgate` limits;
-    `internal/bots` the computer's moves (only legal moves, else a random fallback);
+    `internal/bots` the computer's moves (legal only, else random); `internal/engine` UCI child processes, levels, search cap;
     `internal/db` migrations (`migrations/NNNN_name.sql`, applied at startup); `internal/testdb` per-test schemas;
     `internal/rules` the only place chess rules live (wraps `corentings/chess/v2`; no library types exported);
     `internal/webui` embedded web build (`dist/` is copied in by `make build`, only `.gitkeep` is committed)
@@ -26,9 +26,9 @@ Railway Postgres behind it.
 ## Commands
 - `make db-up` / `make db-down`: local Postgres in Docker on 127.0.0.1:5434 (dev + `_test` databases); `make psql`
 - `make run`: run the server (reads `.env`; `DATABASE_URL` is required); `make test`: Go tests, integration included
-- `make build`: build web, copy into the server, build `bin/server`
+- `make build`: build web, copy into the server, build `bin/server`; `make docker-build`: the image with engines
 - `cd web && npm run dev`: Vite dev server, proxies `/api` and `/healthz` to :8080
-- `cd web && npm run typecheck && npm run lint && npm run build`; `docker build -t dopamine-chess .`
+- `cd web && npm run typecheck && npm run lint && npm run build`
 
 ## Conventions
 Go

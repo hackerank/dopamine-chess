@@ -18,6 +18,7 @@ import (
 
 	"github.com/hackerank/dopamine-chess/server/internal/config"
 	"github.com/hackerank/dopamine-chess/server/internal/db"
+	"github.com/hackerank/dopamine-chess/server/internal/engine"
 	"github.com/hackerank/dopamine-chess/server/internal/httpapi"
 	"github.com/hackerank/dopamine-chess/server/internal/ratelimit"
 	"github.com/hackerank/dopamine-chess/server/internal/store"
@@ -69,6 +70,20 @@ func run(logger *slog.Logger) error {
 	accounts := store.New(pool)
 	go runSessionJanitor(ctx, accounts, logger)
 
+	// Engines: checked once at startup. One that fails is unavailable and
+	// logged, and the server starts anyway. With ENGINES_ENABLED=false
+	// nothing is started and bots play random legal moves.
+	catalog, setups := engine.Catalog(cfg.EngineDir)
+	if cfg.EnginesEnabled {
+		engines := engine.NewManager(engine.Config{
+			Engines: catalog, Setups: setups, MaxSearches: cfg.EngineMaxSearches, Logger: logger,
+		})
+		defer engines.Close()
+		failed := engines.Check(ctx)
+		logger.Info("engines checked", "engines", len(catalog), "unavailable", len(failed))
+		go engines.RunIdleStopper(ctx)
+	}
+
 	srv := &http.Server{
 		Addr: net.JoinHostPort("0.0.0.0", cfg.Port),
 		Handler: httpapi.NewHandler(httpapi.Deps{
@@ -97,6 +112,9 @@ func run(logger *slog.Logger) error {
 			"allowed_origins", cfg.AllowedOrigins,
 			"cookie_secure", cfg.CookieSecure,
 			"trust_real_ip", cfg.TrustRealIP,
+			"engines_enabled", cfg.EnginesEnabled,
+			"engine_dir", cfg.EngineDir,
+			"engine_max_searches", cfg.EngineMaxSearches,
 		)
 		errCh <- srv.ListenAndServe()
 	}()

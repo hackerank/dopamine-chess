@@ -30,6 +30,7 @@ func TestLoad(t *testing.T) {
 			want: Config{
 				Port: "8080", DatabaseURL: "postgres://u:p@localhost:5432/db", Commit: "dev",
 				AllowedOrigins: []string{"http://localhost:8080"}, CookieSecure: true, TrustRealIP: false,
+				EngineDir: "/opt/engines", EnginesEnabled: true, EngineMaxSearches: 2,
 			},
 		},
 		{
@@ -39,10 +40,14 @@ func TestLoad(t *testing.T) {
 				"RAILWAY_GIT_COMMIT_SHA": "abc123",
 				"APP_ORIGIN":             "http://localhost:8080, http://localhost:5173",
 				"COOKIE_SECURE":          "false",
+				"ENGINE_DIR":             "/srv/engines",
+				"ENGINES_ENABLED":        "false",
+				"ENGINE_MAX_SEARCHES":    "4",
 			}),
 			want: Config{
 				Port: "3000", DatabaseURL: "postgres://u:p@localhost:5432/db", Commit: "abc123",
 				AllowedOrigins: []string{"http://localhost:8080", "http://localhost:5173"}, CookieSecure: false,
+				EngineDir: "/srv/engines", EnginesEnabled: false, EngineMaxSearches: 4,
 			},
 		},
 		{
@@ -51,9 +56,15 @@ func TestLoad(t *testing.T) {
 			want: Config{
 				Port: "8080", DatabaseURL: "postgres://u:p@localhost:5432/db", Commit: "dev",
 				AllowedOrigins: []string{"https://chess.example.com"}, CookieSecure: true, TrustRealIP: true,
+				EngineDir: "/opt/engines", EnginesEnabled: true, EngineMaxSearches: 2,
 			},
 		},
 
+		{name: "ENGINES_ENABLED must be true or false", env: base(map[string]string{"ENGINES_ENABLED": "no"}), wantErr: true},
+		{name: "ENGINE_MAX_SEARCHES must be a number", env: base(map[string]string{"ENGINE_MAX_SEARCHES": "two"}), wantErr: true},
+		{name: "ENGINE_MAX_SEARCHES at least 1", env: base(map[string]string{"ENGINE_MAX_SEARCHES": "0"}), wantErr: true},
+		{name: "ENGINE_MAX_SEARCHES at most 16", env: base(map[string]string{"ENGINE_MAX_SEARCHES": "17"}), wantErr: true},
+		{name: "ENGINE_DIR must be absolute", env: base(map[string]string{"ENGINE_DIR": "engines"}), wantErr: true},
 		{name: "DATABASE_URL is required", env: map[string]string{"APP_ORIGIN": "http://localhost:8080"}, wantErr: true},
 		{name: "APP_ORIGIN is required", env: map[string]string{"DATABASE_URL": "postgres://x"}, wantErr: true},
 		{name: "origin with a path", env: base(map[string]string{"APP_ORIGIN": "https://chess.example.com/play"}), wantErr: true},

@@ -26,6 +26,16 @@ type Config struct {
 	// TrustRealIP: read the client IP from X-Real-IP. Only true on Railway
 	// (RAILWAY_ENVIRONMENT_ID is set), whose edge sets that header.
 	TrustRealIP bool
+	// EngineDir (ENGINE_DIR, default /opt/engines) holds the engines, their
+	// networks and weights. Outside the Docker image it does not exist, and
+	// every engine is simply unavailable.
+	EngineDir string
+	// EnginesEnabled (ENGINES_ENABLED, default true) is the kill switch: when
+	// false no new engine games start and running games get random moves.
+	EnginesEnabled bool
+	// EngineMaxSearches (ENGINE_MAX_SEARCHES, default 2, 1 to 16) caps
+	// simultaneous engine searches across all engines.
+	EngineMaxSearches int
 }
 
 // Load builds a Config using getenv (pass os.Getenv; tests pass a fake).
@@ -64,6 +74,34 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.CookieSecure = false // local http only: browsers drop Secure cookies over http
 	default:
 		return Config{}, fmt.Errorf("COOKIE_SECURE must be true or false, got %q", v)
+	}
+
+	cfg.EngineDir = getenv("ENGINE_DIR")
+	if cfg.EngineDir == "" {
+		cfg.EngineDir = "/opt/engines"
+	}
+	// Engine programs are run from fixed paths under this directory, so it
+	// must be absolute: a relative one would depend on the working directory.
+	if !strings.HasPrefix(cfg.EngineDir, "/") {
+		return Config{}, fmt.Errorf("ENGINE_DIR must be an absolute path, got %q", cfg.EngineDir)
+	}
+
+	switch v := getenv("ENGINES_ENABLED"); v {
+	case "", "true":
+		cfg.EnginesEnabled = true
+	case "false":
+		cfg.EnginesEnabled = false // kill switch: random legal moves, no new engine games
+	default:
+		return Config{}, fmt.Errorf("ENGINES_ENABLED must be true or false, got %q", v)
+	}
+
+	cfg.EngineMaxSearches = 2
+	if v := getenv("ENGINE_MAX_SEARCHES"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 16 {
+			return Config{}, fmt.Errorf("ENGINE_MAX_SEARCHES must be a number from 1 to 16, got %q", v)
+		}
+		cfg.EngineMaxSearches = n
 	}
 
 	return cfg, nil
