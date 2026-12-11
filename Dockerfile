@@ -99,6 +99,9 @@ RUN git clone --depth 1 --branch "$LC0_TAG" --recurse-submodules --shallow-submo
 WORKDIR /src/lc0
 # native_arch=false: portable x86-64 code, not tuned to the build machine.
 # Only the BLAS backend (OpenBLAS); every GPU and optional backend is off.
+# Meson also downloads abseil-cpp 20240722.0 and eigen 3.4.0 (plus a wrapdb
+# patch). Each is checked against the SHA-256 in lc0's subprojects/*.wrap
+# files, which come with the pinned commit above.
 RUN meson setup build --buildtype=release \
       -Dnative_arch=false -Dblas=true -Dopenblas=true \
       -Dopenblas_include=/usr/include/x86_64-linux-gnu/openblas-pthread/ \

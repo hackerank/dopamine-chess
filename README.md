@@ -54,7 +54,9 @@ Games: every game route needs a session, and every `/api/games/{id}` route answe
 anyone who is not a player in that game, so a game id reveals nothing. The stored moves are
 the game's source of truth: its position is always replayed through `internal/rules`. A move
 is written in one transaction with the game row locked, and the `(game_id, ply)` primary key
-refuses a second write of the same ply. The engine is asked with no transaction open.
+refuses a second write of the same ply. The engine is asked with no transaction open, and
+each player has at most one engine search running at a time (429 otherwise). See
+[docs/security-review-day-04.md](docs/security-review-day-04.md).
 
 Accounts: an identifier is an email (anything with `@`) or a mobile number, normalised to
 E.164 with `countryCode` (default `+91`) unless typed with its own `+`. Formats are checked,
