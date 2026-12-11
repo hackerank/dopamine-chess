@@ -12,7 +12,7 @@ PG_PORT      := 5434
 # go:embed can only read inside its own package, so the web build is copied here.
 WEBUI_DIST   := server/internal/webui/dist
 
-.PHONY: db-up db-down psql run test build
+.PHONY: db-up db-down psql run test build docker-build
 
 ## db-up: start local Postgres in Docker on 127.0.0.1:$(PG_PORT) and wait until it accepts connections
 db-up:
@@ -59,3 +59,7 @@ build:
 	cp -R web/dist/. $(WEBUI_DIST)/
 	cd server && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../bin/server ./cmd/server
 	@echo "built bin/server"
+
+## docker-build: build the image with the engines (always linux/amd64: the engines are x86-64)
+docker-build:
+	docker build --platform linux/amd64 -t dopamine-chess .

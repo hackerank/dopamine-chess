@@ -77,14 +77,23 @@ of serving. Applied migrations are recorded in `schema_migrations`.
 ## Production build
 
 ```sh
-make build && ./bin/server              # one binary with the web app embedded
-docker build -t dopamine-chess .        # or one image: node → go → distroless
-docker run --rm -p 8080:8080 -e DATABASE_URL dopamine-chess   # DATABASE_URL from your shell
+make build && ./bin/server   # one binary with the web app embedded (no engines outside Docker)
+make docker-build            # the full image, engines included (always linux/amd64)
+docker run --rm -p 8080:8080 -e DATABASE_URL -e APP_ORIGIN dopamine-chess   # values from your shell
 ```
+
+The image holds five chess engines under `/opt/engines` (`ENGINE_DIR`), each
+pinned to an exact version and checked before use: Stockfish 19 (official
+x86-64 binary, SHA-256), Maia v1.0 weights (SHA-256) and Leela's
+T1-256x10-distilled network (SHA-256) run by lc0 v0.32.1 (built from source at
+a pinned commit), Arasan 26.1 (built from source at a pinned commit) and GNU
+Chess 6.2.9 (Debian's signed archive). Each licence file sits beside its engine.
+The runtime is `debian:trixie-slim`, pinned by digest, running as the
+unprivileged user `app`. Outside Docker the engines are simply unavailable.
 
 ## Deployment
 
-Railway builds the root `Dockerfile` from `main`; the service is configured in the Railway dashboard (no config-as-code file) and needs only `DATABASE_URL`, since Railway sets `PORT` and `RAILWAY_GIT_COMMIT_SHA` itself.
+Railway builds the root `Dockerfile` from `main`; the service is configured in the Railway dashboard (no config-as-code file) and needs `DATABASE_URL` and `APP_ORIGIN`, since Railway sets `PORT` and `RAILWAY_GIT_COMMIT_SHA` itself.
 
 See [CLAUDE.md](CLAUDE.md) for layout, commands and conventions.
 
