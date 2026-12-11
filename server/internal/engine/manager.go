@@ -148,7 +148,8 @@ func (m *Manager) check(ctx context.Context, e Engine) (string, error) {
 	if len(e.Levels) == 0 {
 		return "", errors.New("no levels")
 	}
-	// Every setup the engine uses must exist; the first one is also started.
+	// Every setup the engine uses must exist; the first one is also started
+	// and searches once with the easiest level, a limit it is known to obey.
 	for _, l := range e.Levels {
 		s, ok := m.slots[l.Setup]
 		if !ok {
@@ -168,7 +169,7 @@ func (m *Manager) check(ctx context.Context, e Engine) (string, error) {
 	}
 	defer p.Close()
 	move, err := p.Search(cctx, SearchRequest{
-		Game: "startup-check", Limit: Limit{Nodes: 1}, Options: e.Levels[0].Options,
+		Game: "startup-check", Limit: e.Levels[0].Limit, Options: e.Levels[0].Options,
 		Deadline: 10 * time.Second, Grace: m.grace,
 	})
 	if err != nil {

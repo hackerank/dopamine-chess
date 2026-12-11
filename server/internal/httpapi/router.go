@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/hackerank/dopamine-chess/server/internal/auth"
+	"github.com/hackerank/dopamine-chess/server/internal/bots"
+	"github.com/hackerank/dopamine-chess/server/internal/engine"
 	"github.com/hackerank/dopamine-chess/server/internal/ratelimit"
 	"github.com/hackerank/dopamine-chess/server/internal/store"
 	"github.com/hackerank/dopamine-chess/server/internal/workgate"
@@ -46,6 +48,18 @@ type Deps struct {
 	HashGate *workgate.Gate
 	// HashWait is how long a request waits for a slot before 503; 0 means 5s.
 	HashWait time.Duration
+
+	// Engines is the catalog of engine opponents and their levels.
+	Engines []engine.Engine
+	// EngineOnline reports whether an engine passed its startup check; nil
+	// means every engine is offline (outside the Docker image).
+	EngineOnline func(engineID string) bool
+	// EnginesEnabled is the kill switch: false starts no new engine games.
+	EnginesEnabled bool
+	// Player makes the engine's moves (random legal ones when switched off).
+	Player *bots.Player
+	// GamesPerDay caps new engine games per player per 24 hours; 0 means 20.
+	GamesPerDay int
 }
 
 // DefaultHashSlots is how many argon2id jobs may run at once. Each uses about
@@ -86,6 +100,18 @@ func NewHandler(d Deps) http.Handler {
 		newHandle:    d.NewHandle,
 		hashGate:     d.HashGate,
 		hashWait:     d.HashWait,
+
+		engines:         d.Engines,
+		engineAvailable: d.EngineOnline,
+		enginesEnabled:  d.EnginesEnabled,
+		player:          d.Player,
+		gamesPerDay:     d.GamesPerDay,
+	}
+	if a.player == nil {
+		a.player = bots.NewPlayer(nil, d.Logger) // no engines: random legal moves
+	}
+	if a.gamesPerDay == 0 {
+		a.gamesPerDay = DefaultGamesPerDay
 	}
 	if a.limits.LoginPerIdentifier == nil || a.limits.LoginPerIP == nil || a.limits.SignupPerIP == nil {
 		a.limits = DefaultLimits()
@@ -118,6 +144,15 @@ func NewHandler(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/me", a.requireAuth(a.me))
 	mux.HandleFunc("PATCH /api/me", a.requireAuth(a.rename))
 	mux.HandleFunc("POST /api/me/password", a.requireAuth(a.changePassword))
+
+	// Engine games. Every route needs a session, and every /api/games/{id}
+	// route answers 404 to anyone who is not a player in that game.
+	mux.HandleFunc("GET /api/bots", a.requireAuth(a.listBots))
+	mux.HandleFunc("POST /api/games", a.requireAuth(a.createGame))
+	mux.HandleFunc("GET /api/games/{id}", a.requireAuth(a.getGame))
+	mux.HandleFunc("POST /api/games/{id}/moves", a.requireAuth(a.playMove))
+	mux.HandleFunc("POST /api/games/{id}/bot-turn", a.requireAuth(a.botTurn))
+	mux.HandleFunc("POST /api/games/{id}/resign", a.requireAuth(a.resign))
 
 	// Unknown API paths get a JSON 404 instead of index.html, so typos fail loudly.
 	mux.HandleFunc("GET /api", a.apiNotFound)

@@ -46,6 +46,9 @@ const (
 	Crash = "crash"
 	// NoUCIOK never finishes the handshake.
 	NoUCIOK = "no-uciok"
+	// NoNodes ignores "go nodes" limits, like GNU Chess: such a search only
+	// ends at "stop". Depth and movetime searches answer at once.
+	NoNodes = "no-nodes"
 )
 
 // Setup returns an engine setup that runs the fake in the given mode.
@@ -114,6 +117,14 @@ func run(mode string) {
 				moves = slices.Clone(fields[i+1:])
 			}
 		case "go":
+			if name == NoNodes {
+				if slices.Contains(fields, "nodes") {
+					go search(StopAnswers, "", moves, say, stop)
+				} else {
+					go search(First, "", moves, say, stop)
+				}
+				continue
+			}
 			go search(name, arg, moves, say, stop)
 		case "stop":
 			select {

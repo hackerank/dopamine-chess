@@ -451,7 +451,7 @@ func TestNoPlainSecretsInTheDatabase(t *testing.T) {
 	expect(t, r, http.StatusCreated)
 
 	var hash string
-	if err := s.pool.QueryRow(context.Background(), "SELECT password_hash FROM users").Scan(&hash); err != nil {
+	if err := s.pool.QueryRow(context.Background(), "SELECT password_hash FROM users WHERE NOT is_bot").Scan(&hash); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(hash, "$argon2id$v=19$m=19456,t=2,p=1$") || strings.Contains(hash, goodPassword) {

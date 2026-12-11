@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/hackerank/dopamine-chess/server/internal/bots"
+	"github.com/hackerank/dopamine-chess/server/internal/engine"
 	"github.com/hackerank/dopamine-chess/server/internal/store"
 	"github.com/hackerank/dopamine-chess/server/internal/workgate"
 )
@@ -25,6 +27,13 @@ type api struct {
 	newHandle    func() (string, error)
 	hashGate     *workgate.Gate
 	hashWait     time.Duration
+
+	engines         []engine.Engine
+	engineAvailable func(engineID string) bool
+	enginesEnabled  bool
+	player          *bots.Player
+	gamesPerDay     int
+	turns           turnGuard
 }
 
 type healthResponse struct {

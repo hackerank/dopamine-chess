@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hackerank/dopamine-chess/server/internal/bots"
 	"github.com/hackerank/dopamine-chess/server/internal/config"
 	"github.com/hackerank/dopamine-chess/server/internal/db"
 	"github.com/hackerank/dopamine-chess/server/internal/engine"
@@ -74,6 +75,8 @@ func run(logger *slog.Logger) error {
 	// logged, and the server starts anyway. With ENGINES_ENABLED=false
 	// nothing is started and bots play random legal moves.
 	catalog, setups := engine.Catalog(cfg.EngineDir)
+	var chooser bots.Chooser // stays nil (random moves) unless engines are on
+	online := func(string) bool { return false }
 	if cfg.EnginesEnabled {
 		engines := engine.NewManager(engine.Config{
 			Engines: catalog, Setups: setups, MaxSearches: cfg.EngineMaxSearches, Logger: logger,
@@ -82,7 +85,9 @@ func run(logger *slog.Logger) error {
 		failed := engines.Check(ctx)
 		logger.Info("engines checked", "engines", len(catalog), "unavailable", len(failed))
 		go engines.RunIdleStopper(ctx)
+		chooser, online = engines, engines.Available
 	}
+	player := bots.NewPlayer(chooser, logger)
 
 	srv := &http.Server{
 		Addr: net.JoinHostPort("0.0.0.0", cfg.Port),
@@ -96,6 +101,10 @@ func run(logger *slog.Logger) error {
 			CookieSecure:   cfg.CookieSecure,
 			TrustRealIP:    cfg.TrustRealIP,
 			Limits:         limits,
+			Engines:        catalog,
+			EngineOnline:   online,
+			EnginesEnabled: cfg.EnginesEnabled,
+			Player:         player,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,  // slow-header (Slowloris) protection
 		ReadTimeout:       15 * time.Second, // whole request, including body

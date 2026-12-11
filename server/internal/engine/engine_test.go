@@ -373,3 +373,16 @@ func TestPlayerWithFakeEngines(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckSearchesWithTheEasiestLevel(t *testing.T) {
+	// An engine that ignores "go nodes" (GNU Chess) must not make the startup
+	// check wait for its deadline: the check uses the engine's own first level.
+	m, _ := newManager(t, 2, enginetest.NoNodes)
+	start := time.Now()
+	if errs := m.Check(context.Background()); len(errs) != 0 {
+		t.Fatalf("Check: %v", errs)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("the check took %v; it should answer at once with the level's depth limit", d)
+	}
+}

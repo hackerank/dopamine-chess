@@ -28,6 +28,12 @@ cd web && npm install && npm run dev   # board on http://localhost:5173
 | `GET /api/me` | `{id, handle, email, phone, createdAt}`, or 401 without a session |
 | `PATCH /api/me` | `{handle}` → 200; 400 for a bad format, 409 if taken in any letter case |
 | `POST /api/me/password` | `{currentPassword, newPassword}` → 204 and every other session ends; 403 if the current password is wrong |
+| `GET /api/bots` | `{bots: [{id, handle, engine, name, description, version, online, levels: [{id, label}]}], enginesEnabled}` |
+| `POST /api/games` | `{botId, level, color}` (`white`, `black` or `random`) → 201 and the game; 400 unknown bot or level, 503 engines off or offline, 429 after 20 games in 24 hours |
+| `GET /api/games/{id}` | The game: players, `uci`, `san`, `fen`, `turn`, `status`, `result`, `ply`, `lastPlayedBy`, and `legalMoves` on your turn |
+| `POST /api/games/{id}/moves` | `{ply, move}` → 200; 409 for a stale ply, the engine's turn or a finished game; 400 `{error, index, move}` if illegal |
+| `POST /api/games/{id}/bot-turn` | `{ply}` → the engine moves; if that ply is already played, the game as it is; otherwise 409 |
+| `POST /api/games/{id}/resign` | Ends a game in progress; the other side wins. 409 once it is over |
 
 `POST /api/position` is stateless: send the whole game every time. It answers 200 with
 `{"fen", "turn", "legalMoves", "san", "check", "status", "winner"}`, where `status` is one of
@@ -43,6 +49,12 @@ Every POST, PATCH, PUT or DELETE under `/api/` must be JSON and carry an `Origin
 curl -s localhost:8080/api/position -H 'Origin: http://localhost:8080' \
   -H 'Content-Type: application/json' -d '{"moves": ["e2e4", "e7e5"]}'
 ```
+
+Games: every game route needs a session, and every `/api/games/{id}` route answers 404 to
+anyone who is not a player in that game, so a game id reveals nothing. The stored moves are
+the game's source of truth: its position is always replayed through `internal/rules`. A move
+is written in one transaction with the game row locked, and the `(game_id, ply)` primary key
+refuses a second write of the same ply. The engine is asked with no transaction open.
 
 Accounts: an identifier is an email (anything with `@`) or a mobile number, normalised to
 E.164 with `countryCode` (default `+91`) unless typed with its own `+`. Formats are checked,
