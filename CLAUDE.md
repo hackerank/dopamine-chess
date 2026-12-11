@@ -19,7 +19,7 @@ Railway Postgres behind it.
     `internal/db` migrations (`migrations/NNNN_name.sql`, applied at startup); `internal/testdb` per-test schemas;
     `internal/rules` the only place chess rules live (wraps `corentings/chess/v2`; no library types exported);
     `internal/webui` embedded web build (`dist/` is copied in by `make build`, only `.gitkeep` is committed)
-- `web/` Vite + React + TypeScript app (routes `/`, `/login`, `/signup`, `/settings`); pieces in `web/public/pieces/`
+- `web/` Vite + React + TypeScript (`/` Play, `/game/:id`, `/practice`, `/settings`, `/credits`, `/login`, `/signup`); pieces in `web/public/pieces/`
 - `prompts/` the brief for each day; `docs/` design notes and security reviews
 - `Dockerfile`, `Makefile`, `.github/workflows/ci.yml`
 

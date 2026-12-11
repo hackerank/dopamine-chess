@@ -19,11 +19,11 @@ interface PendingPromotion {
 }
 
 /**
- * A pass-and-play game. The only game state is the list of UCI moves (also kept
- * in the URL hash, so a reload restores the game). Everything on screen is
- * either that list or the server's answer for it.
+ * A pass-and-play game on one device (/practice). The only game state is the
+ * list of UCI moves (also kept in the URL hash, so a reload restores the
+ * game). Everything on screen is either that list or the server's answer for it.
  */
-export function GamePage() {
+export function PracticePage() {
   const [moves, setMoves] = useState<string[]>(() => parseHash(window.location.hash))
   // The server's answers, keyed by move list, so "Take back" is instant.
   const [positions, setPositions] = useState<Map<string, ServerPosition>>(() => new Map())

@@ -129,3 +129,68 @@ export const logout = () => request<null>('POST', '/api/auth/logout', {})
 export const renameMe = (handle: string) => request<User>('PATCH', '/api/me', { handle })
 export const changePassword = (currentPassword: string, newPassword: string) =>
   request<null>('POST', '/api/me/password', { currentPassword, newPassword })
+
+// ---- Engine games ----
+
+export interface BotLevel {
+  id: string
+  label: string
+}
+
+/** An engine opponent, as GET /api/bots lists it. */
+export interface Bot {
+  id: string
+  handle: string
+  engine: string
+  name: string
+  description: string
+  version: string
+  online: boolean
+  levels: BotLevel[]
+}
+
+export interface BotList {
+  bots: Bot[]
+  enginesEnabled: boolean
+}
+
+export interface GamePlayer {
+  id: string
+  handle: string
+  isBot: boolean
+}
+
+export type GameResult = '1-0' | '0-1' | '1/2-1/2'
+
+/** A game against an engine, as its player sees it. The server replays the moves. */
+export interface BotGame {
+  id: string
+  white: GamePlayer
+  black: GamePlayer
+  you: Color
+  bot: { engine: string; name: string; level: string; levelLabel: string }
+  uci: string[]
+  san: string[]
+  fen: string
+  turn: Color
+  check: boolean
+  status: GameStatus | 'resigned'
+  result: GameResult | null
+  /** Present (non-empty) only on your turn in a game in progress. */
+  legalMoves: string[]
+  /** Moves played so far: the ply of the next move. */
+  ply: number
+  lastPlayedBy: 'human' | 'bot' | 'fallback' | null
+}
+
+export type ColorChoice = Color | 'random'
+
+export const listBots = () => request<BotList>('GET', '/api/bots')
+export const createGame = (botId: string, level: string, color: ColorChoice) =>
+  request<BotGame>('POST', '/api/games', { botId, level, color })
+export const getGame = (id: string) => request<BotGame>('GET', `/api/games/${encodeURIComponent(id)}`)
+export const playGameMove = (id: string, ply: number, move: string) =>
+  request<BotGame>('POST', `/api/games/${encodeURIComponent(id)}/moves`, { ply, move })
+export const botTurn = (id: string, ply: number) =>
+  request<BotGame>('POST', `/api/games/${encodeURIComponent(id)}/bot-turn`, { ply })
+export const resignGame = (id: string) => request<BotGame>('POST', `/api/games/${encodeURIComponent(id)}/resign`, {})

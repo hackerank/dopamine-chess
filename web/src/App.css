@@ -301,3 +301,182 @@
   font-size: 0.8rem;
   color: var(--text-muted);
 }
+
+/* ---- Play page ---- */
+.play-page {
+  max-width: 64rem;
+}
+
+.color-choice {
+  display: flex;
+  gap: 1.25rem;
+  align-items: center;
+  margin: 0 0 1.25rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+}
+
+.color-choice legend {
+  padding: 0 0.4rem;
+  color: var(--text-muted);
+}
+
+.color-choice label {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  cursor: pointer;
+}
+
+.bot-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: var(--panel-bg);
+}
+
+.bot-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.bot-card-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bot-description {
+  flex: 1;
+  margin: 0;
+}
+
+.bot-version {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.bot-card-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.bot-card-actions select {
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text);
+}
+
+.bot-offline {
+  opacity: 0.6;
+}
+
+.badge {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--error-border);
+  border-radius: 999px;
+  background: var(--error-bg);
+  font-size: 0.8rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- Game against an engine ---- */
+.player-line {
+  margin: 0.35rem 0;
+  font-weight: 600;
+}
+
+.player-detail {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.game-opponent {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.game-status.thinking::after {
+  content: '';
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-left: 0.5em;
+  border: 2px solid var(--text-muted);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-status.thinking::after {
+    animation: none;
+  }
+}
+
+/* ---- Credits ---- */
+.credits {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.credits th,
+.credits td {
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--panel-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.credits thead th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.credits a {
+  color: var(--accent);
+}
+
+.credit-note {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.app-footer a {
+  color: inherit;
+}

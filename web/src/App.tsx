@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, Route, Routes, useLocation } from 'react-router'
-import { GamePage } from './GamePage.tsx'
+import { BotGamePage } from './BotGamePage.tsx'
+import { CreditsPage } from './CreditsPage.tsx'
 import { LoginPage } from './LoginPage.tsx'
+import { PlayPage } from './PlayPage.tsx'
+import { PracticePage } from './PracticePage.tsx'
 import { RequireAuth } from './RequireAuth.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
 import { SignupPage, type WelcomeState } from './SignupPage.tsx'
@@ -33,7 +36,10 @@ function useServerCommit(): string {
   return commit
 }
 
-/** The page frame and the routes. /, /settings need a session; /login, /signup do not. */
+/**
+ * The page frame and the routes. Play (/), a game (/game/:id), practice and
+ * settings need a session; log-in, sign-up and credits do not.
+ */
 export default function App() {
   const commit = useServerCommit()
 
@@ -46,7 +52,23 @@ export default function App() {
           path="/"
           element={
             <RequireAuth>
-              <GamePage />
+              <PlayPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/game/:id"
+          element={
+            <RequireAuth>
+              <BotGamePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/practice"
+          element={
+            <RequireAuth>
+              <PracticePage />
             </RequireAuth>
           }
         />
@@ -60,10 +82,11 @@ export default function App() {
         />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/credits" element={<CreditsPage />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       <footer className="app-footer">
-        Commit: <code title={commit}>{shortCommit(commit)}</code>
+        <Link to="/credits">Credits</Link> · Commit: <code title={commit}>{shortCommit(commit)}</code>
       </footer>
     </div>
   )

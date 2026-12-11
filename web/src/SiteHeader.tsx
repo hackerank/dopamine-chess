@@ -26,7 +26,10 @@ export function SiteHeader() {
       </Link>
       {user && (
         <nav className="site-nav" aria-label="Account">
-          <NavLink to="/">Play</NavLink>
+          <NavLink to="/" end>
+            Play
+          </NavLink>
+          <NavLink to="/practice">Practice</NavLink>
           <NavLink to="/settings">Settings</NavLink>
           <span className="site-handle" title="Your handle">
             {user.handle}

@@ -55,3 +55,20 @@ export function resultMessage(status: GameStatus, winner: Color | null): string 
 export function capitalize(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1)
 }
+
+/**
+ * The result banner for a game against an engine, from the player's side:
+ * "Checkmate. You win.", "You resigned. Stockfish wins.", "Draw by stalemate."
+ */
+export function botGameResult(
+  status: GameStatus | 'resigned',
+  result: '1-0' | '0-1' | '1/2-1/2' | null,
+  you: Color,
+  engineName: string,
+): string | null {
+  if (status === 'playing' || result === null) return null
+  if (result === '1/2-1/2') return status === 'resigned' ? 'Draw.' : resultMessage(status, null)
+  const youWon = (result === '1-0') === (you === 'white')
+  if (status === 'resigned') return youWon ? `${engineName} resigned. You win.` : `You resigned. ${engineName} wins.`
+  return youWon ? 'Checkmate. You win.' : `Checkmate. ${engineName} wins.`
+}
