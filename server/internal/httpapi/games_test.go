@@ -464,3 +464,42 @@ func TestResign(t *testing.T) {
 		t.Errorf("black resigns: result=%v, want 1-0", r.body["result"])
 	}
 }
+
+func TestOneEngineSearchPerPlayerAtATime(t *testing.T) {
+	// One player, two games, both on the engine's turn at once: only one
+	// search runs, so a single account cannot take every search slot.
+	s := newGameServer(t, map[string]string{"stockfish": "slow:400ms", "arasan": "slow:400ms"})
+	b := s.player(t)
+	g1 := gameID(t, b.newGame(s.botID(t, "stockfish"), "1320", "black"))
+	g2 := gameID(t, b.newGame(s.botID(t, "arasan"), "1500", "black"))
+	var wg sync.WaitGroup
+	replies := make(chan reply, 2)
+	for _, id := range []string{g1, g2} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			replies <- b.botTurn(id, 0)
+		}()
+	}
+	wg.Wait()
+	close(replies)
+	got := map[int]int{}
+	for r := range replies {
+		got[r.status]++
+		if r.status == 429 {
+			if r.body["error"] != msgOneSearch || r.header.Get("Retry-After") == "" {
+				t.Errorf("429 reply = %s (Retry-After %q)", r.raw, r.header.Get("Retry-After"))
+			}
+		}
+	}
+	if got[200] != 1 || got[429] != 1 {
+		t.Errorf("statuses %v, want one 200 and one 429", got)
+	}
+	// Once the first search is done, the other game's turn goes ahead.
+	expect(t, b.botTurn(g1, 0), 200)
+	expect(t, b.botTurn(g2, 0), 200)
+
+	// Another player is not held up by this one.
+	other := s.player(t)
+	expect(t, other.botTurn(gameID(t, other.newGame(s.botID(t, "stockfish"), "1320", "black")), 0), 200)
+}

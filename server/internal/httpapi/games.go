@@ -26,6 +26,7 @@ const (
 	msgUnknownBot     = "Pick one of the engines."
 	msgUnknownLevel   = "Pick one of that engine's levels."
 	msgBadColor       = "Colour must be white, black or random."
+	msgOneSearch      = "The engine is still thinking in your other game. Try again in a moment."
 
 	// DefaultGamesPerDay caps new engine games per player per 24 hours.
 	DefaultGamesPerDay = 20
@@ -433,6 +434,15 @@ func (a *api) botTurn(w http.ResponseWriter, r *http.Request) {
 	}
 	defer a.turns.finish(id, req.Ply)
 
+	// One engine search per player at a time, so one account with several
+	// games cannot take every search slot from everyone else.
+	if !a.turns.claimPlayer(s.user.ID) {
+		w.Header().Set("Retry-After", "2")
+		writeError(w, http.StatusTooManyRequests, msgOneSearch)
+		return
+	}
+	defer a.turns.releasePlayer(s.user.ID)
+
 	res, err := a.player.Move(r.Context(), bots.Request{
 		GameID: id, Ply: req.Ply, Engine: g.Engine, Level: g.Level, Moves: uciOf(g),
 	})
@@ -502,10 +512,33 @@ func (a *api) resign(w http.ResponseWriter, r *http.Request) {
 
 // ---- One engine turn at a time per game and ply ----
 
-// turnGuard tracks bot turns in progress in this process.
+// turnGuard tracks bot turns in progress in this process: per game and ply,
+// and per player.
 type turnGuard struct {
 	mu      sync.Mutex
 	running map[string]chan struct{}
+	players map[string]bool
+}
+
+// claimPlayer marks the player as having a search running; false if they
+// already have one.
+func (t *turnGuard) claimPlayer(userID string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.players == nil {
+		t.players = map[string]bool{}
+	}
+	if t.players[userID] {
+		return false
+	}
+	t.players[userID] = true
+	return true
+}
+
+func (t *turnGuard) releasePlayer(userID string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.players, userID)
 }
 
 func turnKey(gameID string, ply int) string { return gameID + "/" + strconv.Itoa(ply) }
