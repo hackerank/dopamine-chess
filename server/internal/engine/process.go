@@ -129,6 +129,16 @@ func (p *Process) handshake(ctx context.Context) error {
 	return p.ready(ctx)
 }
 
+// Exited reports whether the process has ended (crashed, killed or quit).
+func (p *Process) Exited() bool {
+	select {
+	case <-p.exited:
+		return true
+	default:
+		return p.dead
+	}
+}
+
 // Name is the engine's "id name".
 func (p *Process) Name() string { return p.name }
 

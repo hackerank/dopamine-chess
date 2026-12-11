@@ -101,6 +101,10 @@ func run(mode string) {
 		}
 		switch fields[0] {
 		case "uci":
+			// Tests check that no server secret reaches an engine's environment.
+			if os.Getenv("DATABASE_URL") != "" {
+				fmt.Fprintln(os.Stderr, "secret-in-environment")
+			}
 			if name == NoUCIOK {
 				continue
 			}

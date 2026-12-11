@@ -231,7 +231,16 @@ func (m *Manager) Choose(ctx context.Context, req bots.Request, _ []string) (str
 			}
 		}
 		defer m.active.Add(-1)
+		started := time.Now()
 		move, err = m.search(ctx, s, req, level)
+		outcome := "ok"
+		if err != nil {
+			outcome = err.Error()
+		}
+		// One line per search: searches_running shows the cap holding.
+		m.logger.Info("engine search", "game", req.GameID, "ply", req.Ply, "engine", e.ID,
+			"engine_level", level.ID, "searches_running", now, "ms", time.Since(started).Milliseconds(),
+			"outcome", outcome)
 	})
 	if gateErr != nil {
 		return "", gateErr
@@ -242,6 +251,13 @@ func (m *Manager) Choose(ctx context.Context, req bots.Request, _ []string) (str
 // search runs one search on the slot's process, starting one if needed and
 // dropping it when it died.
 func (m *Manager) search(ctx context.Context, s *slot, req bots.Request, level Level) (string, error) {
+	if s.proc != nil && s.proc.Exited() {
+		// Killed or crashed while idle: replace it now rather than fail this
+		// search, so a dead idle engine costs no fallback move.
+		m.logger.Warn("engine found dead; restarting", "setup", s.setup.Key)
+		s.proc.Close()
+		s.proc = nil
+	}
 	if s.proc == nil {
 		p, err := Start(ctx, s.setup, m.logger)
 		if err != nil {
@@ -295,6 +311,20 @@ func (m *Manager) RunIdleStopper(ctx context.Context) {
 			m.StopIdle(now)
 		}
 	}
+}
+
+// ProcessPID is the process id running a setup, or 0 when none is running.
+func (m *Manager) ProcessPID(setupKey string) int {
+	s, ok := m.slots[setupKey]
+	if !ok {
+		return 0
+	}
+	s.lock <- struct{}{}
+	defer func() { <-s.lock }()
+	if s.proc == nil {
+		return 0
+	}
+	return s.proc.cmd.Process.Pid
 }
 
 // PeakSearches is the most searches that ever ran at once.

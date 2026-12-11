@@ -287,7 +287,7 @@ func TestManagerReusesOneProcessPerSetup(t *testing.T) {
 func TestSearchCapHoldsUnderConcurrentRequests(t *testing.T) {
 	// Six setups that each take 150ms, twelve requests at once, a cap of 2.
 	modes := []string{"slow:150ms", "slow:151ms", "slow:152ms", "slow:153ms", "slow:154ms", "slow:155ms"}
-	m, _ := newManager(t, 2, modes...)
+	m, logs := newManager(t, 2, modes...)
 	if errs := m.Check(context.Background()); len(errs) != 0 {
 		t.Fatalf("Check: %v", errs)
 	}
@@ -313,6 +313,16 @@ func TestSearchCapHoldsUnderConcurrentRequests(t *testing.T) {
 	}
 	if p := m.PeakSearches(); p != 2 {
 		t.Errorf("peak simultaneous searches = %d, want exactly the cap of 2", p)
+	}
+	// Every search logs how many were running, so the cap can be watched live.
+	lines := strings.Count(logs.String(), `"msg":"engine search"`)
+	if lines != 12 {
+		t.Errorf("%d 'engine search' log lines, want 12", lines)
+	}
+	for _, n := range []string{"0", "3", "4"} {
+		if strings.Contains(logs.String(), `"searches_running":`+n+`,`) {
+			t.Errorf("a search logged searches_running %s; want 1 or 2", n)
+		}
 	}
 }
 
@@ -384,5 +394,47 @@ func TestCheckSearchesWithTheEasiestLevel(t *testing.T) {
 	}
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("the check took %v; it should answer at once with the level's depth limit", d)
+	}
+}
+
+func TestServerSecretsNeverReachAnEngine(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:secret@db/prod")
+	logger, logs := newLogger()
+	p, err := engine.Start(context.Background(), enginetest.Setup("fake", enginetest.First), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Close()
+	waitFor(t, func() bool { return strings.Contains(logs.String(), "recv uci") })
+	if strings.Contains(logs.String(), "secret-in-environment") {
+		t.Error("the engine saw DATABASE_URL: engines must get only the base environment")
+	}
+}
+
+func TestAnEngineKilledWhileIdleIsReplacedBeforeTheNextSearch(t *testing.T) {
+	m, logs := newManager(t, 2, enginetest.First)
+	if _, err := choose(m, "first"); err != nil {
+		t.Fatal(err)
+	}
+	pid := m.ProcessPID("first")
+	if pid == 0 {
+		t.Fatal("no running process after a search")
+	}
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := proc.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return strings.Contains(logs.String(), `"msg":"engine exited"`) })
+
+	// The next search notices the dead process and starts a new one: a real
+	// move, not an error that would cost the player a fallback.
+	if move, err := choose(m, "first"); err != nil || move == "" {
+		t.Fatalf("after the kill: %q, %v; want a move from a fresh process", move, err)
+	}
+	if got := m.ProcessPID("first"); got == 0 || got == pid {
+		t.Errorf("pid after restart = %d (was %d); want a new process", got, pid)
 	}
 }
