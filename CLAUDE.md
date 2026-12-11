@@ -20,8 +20,7 @@ Railway Postgres behind it.
     `internal/rules` the only place chess rules live (wraps `corentings/chess/v2`; no library types exported);
     `internal/webui` embedded web build (`dist/` is copied in by `make build`, only `.gitkeep` is committed)
 - `web/` Vite + React + TypeScript (`/` Play, `/game/:id`, `/practice`, `/settings`, `/credits`, `/login`, `/signup`); pieces in `web/public/pieces/`
-- `prompts/` the brief for each day; `docs/` design notes and security reviews
-- `Dockerfile`, `Makefile`, `.github/workflows/ci.yml`
+- `prompts/` each day's brief; `docs/` design notes and security reviews; `Dockerfile`, `Makefile`, `.github/workflows/ci.yml`
 
 ## Commands
 - `make db-up` / `make db-down`: local Postgres in Docker on 127.0.0.1:5434 (dev + `_test` databases); `make psql`
@@ -52,6 +51,7 @@ TypeScript
 ## Lessons
 - Day 2: the server owns the rules; the browser sends the whole UCI move list and draws the answer. Wrap libraries in our own types and pin their surprises with tests (draws it only lets you claim, a UCI decoder that checks only the first square).
 - Day 3: store secrets one-way (argon2id passwords, SHA-256 tokens), authorize by design (only `/api/me` changes an account), then attack your own code: a limit that checks before it counts lets a burst through.
+- Day 4: an engine is another program's untrusted output on a short leash: no shell, fixed paths, one thread, a deadline, then `stop`, then a kill; the rules package re-checks every move, and any failure is a random legal move, never a frozen board.
 
 ## Definition of done
 - `go vet ./...` and `go test ./...` pass; `npm run typecheck` and `npm run build` pass.
